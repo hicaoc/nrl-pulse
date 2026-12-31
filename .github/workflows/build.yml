@@ -356,8 +356,8 @@ jobs:
 
   build-mas:
     name: macOS App Store (MAS)
-    # 固定 macos-15：其 codesign 能把 embedded.provisioningprofile 封为普通资源，
-    # 产出无 90889 警告、TestFlight 可用的构建（macos-26 只能 --deep 回退，TestFlight 不可用）
+    # 固定 macos-15：确保 codesign 原生将 Contents/embedded.provisionprofile 封入签名，
+    # 产出无 ITMS-90889 警告、TestFlight 可用的构建
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4.2.2

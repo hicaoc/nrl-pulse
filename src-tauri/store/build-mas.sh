@@ -52,10 +52,27 @@ mkdir -p "$OUT_DIR"
 # 手动写入会被 App Store 校验拒绝（错误 90287）。
 
 echo "==> 嵌入 provisioning profile"
-# 描述文件必须在 Contents/ 根目录（Apple 校验/TestFlight 要求）。
-# macOS 26 的 codesign 会把根目录杂散文件当未签名子组件拒签，
-# 用 --deep 让它把描述文件作为已签名嵌套组件一并处理（字节不变，仅纳入封印）。
-cp "$MAS_PROVISIONING_PROFILE" "$APP/Contents/embedded.provisioningprofile"
+# macOS 官方要求的文件名是 Contents/embedded.provisionprofile（无 "ing"！）。
+# 若误写为 embedded.provisioningprofile，codesign 会把它当作未签名杂散组件拒签
+# （迫使回退 --deep），且 App Store Connect / TestFlight 会报 ITMS-90889 警告。
+rm -f "$APP/Contents/embedded.provisioningprofile"
+cp "$MAS_PROVISIONING_PROFILE" "$APP/Contents/embedded.provisionprofile"
+
+# 校验描述文件可读且与 Info.plist 中的 CFBundleIdentifier 匹配（仅日志提示，不因 plutil 差异中断）
+BUNDLE_ID=$(plutil -extract CFBundleIdentifier raw "$APP/Contents/Info.plist" 2>/dev/null || true)
+PROFILE_PLIST="$RUNNER_TEMP/mas-profile-check.plist"
+if [ -z "${RUNNER_TEMP:-}" ]; then PROFILE_PLIST="/tmp/mas-profile-check.plist"; fi
+if security cms -D -i "$APP/Contents/embedded.provisionprofile" > "$PROFILE_PLIST" 2>/dev/null; then
+  PROFILE_APP_ID=$(plutil -extract Entitlements.com\.apple\.application-identifier raw "$PROFILE_PLIST" 2>/dev/null || true)
+  BETA_ACTIVE=$(plutil -extract Entitlements.beta-reports-active raw "$PROFILE_PLIST" 2>/dev/null || true)
+  echo "    bundleId=${BUNDLE_ID:-unknown} profileAppId=${PROFILE_APP_ID:-unknown} beta-reports-active=${BETA_ACTIVE:-unset}"
+  if [ -n "$BUNDLE_ID" ] && [ -n "$PROFILE_APP_ID" ] && [[ "$PROFILE_APP_ID" != *".$BUNDLE_ID" ]]; then
+    echo "    WARN: 描述文件 application-identifier ($PROFILE_APP_ID) 与 CFBundleIdentifier ($BUNDLE_ID) 不匹配！"
+  fi
+  rm -f "$PROFILE_PLIST"
+else
+  echo "    WARN: security cms 无法解码 $APP/Contents/embedded.provisionprofile，请确认其为有效 Mac App Store 描述文件"
+fi
 
 if [ -d "$APP/Contents/Frameworks" ]; then
   echo "==> 签名 Frameworks"
@@ -67,12 +84,11 @@ if [ -d "$APP/Contents/Frameworks" ]; then
 fi
 
 echo "==> 签名应用 ($APPLE_DISTRIBUTION_IDENTITY)"
-# 优先普通签名：macOS ≤15 的 codesign 会把根目录 profile 封为普通资源（TestFlight 资格完整）。
-# macOS 26 的扫描器把根目录杂散文件当未签名嵌套组件而拒签，此时回退 --deep：
-# profile 作为已签名嵌套组件纳入封印（App Store 上架不受影响，但 TestFlight 会报 90889 警告）。
+# 使用标准文件名 Contents/embedded.provisionprofile 时，codesign 会原生将其作为描述文件封印，
+# 无需 --deep 回退，TestFlight 可正常识别。保留 --deep 仅作为兜底保护。
 if ! codesign --force --sign "$APPLE_DISTRIBUTION_IDENTITY" \
   --entitlements "$BASE_ENTITLEMENTS" --options runtime --timestamp "$APP" 2>/tmp/mas-codesign.err; then
-  echo "    普通签名失败（$(head -2 /tmp/mas-codesign.err | tail -1)），回退 --deep"
+  echo "    WARN: 普通签名失败（$(head -2 /tmp/mas-codesign.err | tail -1)），回退 --deep（可能会导致 ITMS-90889）"
   codesign --force --deep --sign "$APPLE_DISTRIBUTION_IDENTITY" \
     --entitlements "$BASE_ENTITLEMENTS" --options runtime --timestamp "$APP"
 fi
