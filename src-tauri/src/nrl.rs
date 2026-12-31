@@ -171,3 +171,26 @@ impl fmt::Display for NrlPacket {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn serial_tunnel_uses_type_12_total_length_and_raw_payload() {
+        let civ = vec![0xFE, 0xFE, 0x5E, 0xE0, 0x03, 0xFD];
+        let packet = NrlPacket::serial_tunnel("BG4QG", 110, civ.clone());
+        let encoded = packet.encode();
+
+        assert_eq!(encoded.len(), NRL_HEADER_LEN + civ.len());
+        assert_eq!(&encoded[0..4], b"NRL2");
+        assert_eq!(u16::from_be_bytes([encoded[4], encoded[5]]), (NRL_HEADER_LEN + civ.len()) as u16);
+        assert_eq!(encoded[20], 12);
+
+        let decoded = NrlPacket::decode(&encoded).expect("decode serial tunnel packet");
+        assert_eq!(decoded.packet_type, 12);
+        assert_eq!(decoded.callsign_string(), "BG4QG");
+        assert_eq!(decoded.ssid, 110);
+        assert_eq!(decoded.data, civ);
+    }
+}

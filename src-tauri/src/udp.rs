@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use tauri::AppHandle;
+use tauri::{AppHandle, Emitter};
 use tokio::net::{lookup_host, UdpSocket};
 use tokio::sync::{Mutex, RwLock};
 
@@ -337,6 +337,14 @@ async fn handle_packet(
             runtime
                 .note_remote_activity(&packet.callsign_string(), packet.ssid, "online")
                 .await;
+            if let Some(json_body) = text.strip_prefix("[json]") {
+                if let Ok(value) = serde_json::from_str::<serde_json::Value>(json_body.trim_matches('\0')) {
+                    if value.get("kind").and_then(|v| v.as_str()) == Some("radio") {
+                        let _ = app.emit("rig://json-rx", text);
+                        return;
+                    }
+                }
+            }
             runtime.apply_text_message(&text).await;
             runtime
                 .note_text_message(&text, &packet.callsign_string(), packet.ssid)
@@ -366,6 +374,7 @@ async fn handle_packet(
             runtime
                 .note_remote_activity(&packet.callsign_string(), packet.ssid, "online")
                 .await;
+            let _ = app.emit("rig://com-rx", packet.data.clone());
             runtime.write_serial_tunnel_data(&packet.data).await;
             runtime.throttled_emit_snapshot(app).await;
         }

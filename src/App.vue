@@ -5,7 +5,9 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, confirm as dialogConfirm, message as dialogMessage } from "@tauri-apps/plugin-dialog";
 import { platformFetchGroupDevices, platformRegister } from "@/lib/platform";
 import MonitorWindow from "@/components/MonitorWindow.vue";
+import RigControlPanel from "@/components/RigControlPanel.vue";
 import { useFmoStore } from "@/stores/fmo";
+import { useRigStore } from "@/stores/rig";
 import {
   checkUpdate,
   closePttWindow,
@@ -67,6 +69,13 @@ const HOLD_THRESHOLD_MS = 320;
 const runtime = useRuntimeStore();
 const platform = usePlatformStore();
 const fmo = useFmoStore();
+const rig = useRigStore();
+const showRigPanel = ref(false);
+const privateGroupsForRig = computed(() =>
+  platform.groups
+    .filter((g) => g.id >= 1 && g.id <= 3)
+    .map((g) => ({ id: g.id, name: g.name })),
+);
 const isPttWindow = window.location.hash === "#ptt";
 const isMonitorWindow = window.location.hash === "#monitor";
 
@@ -2599,6 +2608,7 @@ onMounted(async () => {
   await onChatMessage((event) => {
     appendChatMessage(event);
   });
+  await rig.initListeners();
   window.addEventListener("keydown", handleGlobalKeydown);
   window.addEventListener("keyup", handleGlobalKeyup);
   // 实时仪表/波形统一走 rAF 渲染循环：按屏幕刷新率绘制，数据事件只更新 store，
@@ -2713,7 +2723,20 @@ onBeforeUnmount(() => {
   window.removeEventListener("resize", redrawRealtimeCanvases);
   waveformCanvases.clear();
   waveformHoverIndex.clear();
+  rig.disposeListeners();
 });
+
+watch(showRigPanel, (open) => {
+  if (open) rig.attach();
+  else rig.detach();
+});
+
+watch(
+  () => runtime.snapshot.isTransmitting && runtime.snapshot.txProtocol === "nrl",
+  (tx) => {
+    if (showRigPanel.value) rig.onVoiceTransmittingChanged(tx);
+  },
+);
 
 watch(chatMessages, () => {
   void nextTick(redrawWaveforms);
@@ -2898,6 +2921,14 @@ watch(
         <button class="ghost-btn" :title="language === 'zh' ? '所有房间监听' : 'All Room Monitor'" @click="openMonitorWindow()">
           {{ language === "zh" ? "监听" : "Monitor" }}
         </button>
+        <button
+          class="ghost-btn"
+          :class="{ 'status-connected': showRigPanel }"
+          :title="language === 'zh' ? '远程电台控制 (Icom CI-V / Yaesu)' : 'Remote Rig Control (Icom CI-V / Yaesu)'"
+          @click="showRigPanel = !showRigPanel"
+        >
+          {{ language === "zh" ? "电台" : "Rig" }}
+        </button>
         <button class="ghost-btn lang-btn" @click="toggleLanguage">
           {{ language === "zh" ? "EN" : "中" }}
         </button>
@@ -2975,8 +3006,8 @@ watch(
       </div>
     </header>
 
-    <!-- FMO 独立统计栏（与 NRL 顶栏同时显示，单独统计） -->
-    <header class="topbar fmo-topbar">
+    <!-- FMO 独立统计栏（与 NRL 顶栏同时显示，单独统计；打开电台控制面板时收起腾出空间） -->
+    <header v-if="!showRigPanel" class="topbar fmo-topbar">
       <div class="topbar-summary">
         <div class="summary-item summary-callsign">
           <span>FMO {{ t.localCallsign }}</span>
@@ -3063,7 +3094,22 @@ watch(
       </div>
     </transition>
 
-    <section class="dashboard-grid">
+    <RigControlPanel
+      v-if="showRigPanel"
+      :language="language"
+      :current-group-id="platform.currentGroupId"
+      :current-group-name="platform.currentGroup?.name ?? ''"
+      :nrl-connected="runtime.snapshot.connection === 'connected'"
+      :is-transmitting="runtime.snapshot.isTransmitting && runtime.snapshot.txProtocol === 'nrl'"
+      :active-speaker="runtime.snapshot.activeSpeaker"
+      :private-groups="privateGroupsForRig"
+      @close="showRigPanel = false"
+      @switch-group="(id) => switchGroup(id)"
+      @ptt-down="() => runtime.setTransmitProto('nrl', true)"
+      @ptt-up="() => runtime.setTransmitProto('nrl', false)"
+    />
+
+    <section v-else class="dashboard-grid">
       <article class="card focus-card">
         <div class="callsign-stage">
           <div class="callsign-stage-head">

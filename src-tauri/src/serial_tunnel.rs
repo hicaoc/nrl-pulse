@@ -37,6 +37,10 @@ impl SerialTunnel {
         }
     }
 
+    pub fn is_running(&self) -> bool {
+        self.running.load(Ordering::Relaxed)
+    }
+
     pub async fn snapshot(&self) -> SerialTunnelSnapshot {
         let mut snapshot = self.snapshot.read().await.clone();
         snapshot.rx_bytes = self.rx_bytes.load(Ordering::Relaxed);

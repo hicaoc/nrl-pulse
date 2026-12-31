@@ -229,6 +229,22 @@ async fn list_serial_ports() -> Result<Vec<String>, String> {
 }
 
 #[tauri::command]
+async fn send_serial_tunnel_bytes(
+    state: tauri::State<'_, RuntimeState>,
+    data: Vec<u8>,
+) -> Result<(), String> {
+    state.send_serial_tunnel_bytes(data).await
+}
+
+#[tauri::command]
+async fn send_radio_json_text(
+    state: tauri::State<'_, RuntimeState>,
+    message: String,
+) -> Result<(), String> {
+    state.send_radio_json_text(message).await
+}
+
+#[tauri::command]
 async fn fetch_platform_servers() -> Result<Vec<PlatformServer>, String> {
     platform::fetch_platform_servers().await
 }
@@ -901,6 +917,8 @@ pub fn run() {
             start_serial_tunnel,
             stop_serial_tunnel,
             list_serial_ports,
+            send_serial_tunnel_bytes,
+            send_radio_json_text,
             fetch_platform_servers,
             platform_login,
             platform_login_with_token,

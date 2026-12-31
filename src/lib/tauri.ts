@@ -107,6 +107,26 @@ export async function listSerialPorts(): Promise<string[]> {
   return invoke<string[]>("list_serial_ports");
 }
 
+export async function sendSerialTunnelBytes(data: number[]): Promise<void> {
+  return invoke<void>("send_serial_tunnel_bytes", { data });
+}
+
+export async function sendRadioJsonText(message: string): Promise<void> {
+  return invoke<void>("send_radio_json_text", { message });
+}
+
+export async function onRigComRx(
+  handler: (bytes: number[]) => void,
+): Promise<UnlistenFn> {
+  return listen<number[]>("rig://com-rx", (event) => handler(event.payload));
+}
+
+export async function onRigJsonRx(
+  handler: (text: string) => void,
+): Promise<UnlistenFn> {
+  return listen<string>("rig://json-rx", (event) => handler(event.payload));
+}
+
 export async function getDefaultAudioDir(): Promise<string> {
   return invoke<string>("get_default_audio_dir");
 }

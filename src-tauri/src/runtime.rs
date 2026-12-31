@@ -1127,6 +1127,9 @@ impl RuntimeState {
     }
 
     pub async fn write_serial_tunnel_data(&self, data: &[u8]) {
+        if !self.serial_tunnel.is_running() {
+            return;
+        }
         match self.serial_tunnel.write(data).await {
             Ok(()) => {
                 self.emit_serial_tunnel_snapshot().await;
@@ -1136,6 +1139,16 @@ impl RuntimeState {
                     .await;
             }
         }
+    }
+
+    pub async fn send_serial_tunnel_bytes(&self, data: Vec<u8>) -> Result<(), String> {
+        let config = self.current_config().await;
+        self.udp.send_serial_tunnel(&config, data).await
+    }
+
+    pub async fn send_radio_json_text(&self, message: String) -> Result<(), String> {
+        let config = self.current_config().await;
+        self.udp.send_text(&config, &message).await
     }
 
     pub async fn current_config(&self) -> RuntimeConfig {
