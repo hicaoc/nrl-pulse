@@ -47,9 +47,10 @@ PKG="$OUT_DIR/NRL-Pulse_${VERSION}.pkg"
 
 mkdir -p "$OUT_DIR"
 
-# 注意：签名 entitlements 只含 App Sandbox 及资源权限。
-# com.apple.application-identifier / team-identifier 由系统从证书与描述文件自动推导，
-# 手动写入会被 App Store 校验拒绝（错误 90287）。
+# 注意：仓库中的 entitlements.mas.plist 保持最小权限（不含硬编码 Team ID）。
+# 签名时由本脚本用 PlistBuddy 从 embedded.provisionprofile 动态提取
+# com.apple.application-identifier / com.apple.developer.team-identifier（及 beta-reports-active）
+# 合并到临时 entitlements 文件中，以同时通过 App Store 校验与 TestFlight 90886 检查。
 
 echo "==> 嵌入 provisioning profile"
 # macOS 官方要求的文件名是 Contents/embedded.provisionprofile（无 "ing"！）。
@@ -58,20 +59,40 @@ echo "==> 嵌入 provisioning profile"
 rm -f "$APP/Contents/embedded.provisioningprofile"
 cp "$MAS_PROVISIONING_PROFILE" "$APP/Contents/embedded.provisionprofile"
 
-# 校验描述文件可读且与 Info.plist 中的 CFBundleIdentifier 匹配（仅日志提示，不因 plutil 差异中断）
 BUNDLE_ID=$(plutil -extract CFBundleIdentifier raw "$APP/Contents/Info.plist" 2>/dev/null || true)
-PROFILE_PLIST="$RUNNER_TEMP/mas-profile-check.plist"
-if [ -z "${RUNNER_TEMP:-}" ]; then PROFILE_PLIST="/tmp/mas-profile-check.plist"; fi
-if security cms -D -i "$APP/Contents/embedded.provisionprofile" > "$PROFILE_PLIST" 2>/dev/null; then
-  PROFILE_APP_ID=$(plutil -extract Entitlements.com\.apple\.application-identifier raw "$PROFILE_PLIST" 2>/dev/null || true)
-  BETA_ACTIVE=$(plutil -extract Entitlements.beta-reports-active raw "$PROFILE_PLIST" 2>/dev/null || true)
-  echo "    bundleId=${BUNDLE_ID:-unknown} profileAppId=${PROFILE_APP_ID:-unknown} beta-reports-active=${BETA_ACTIVE:-unset}"
-  if [ -n "$BUNDLE_ID" ] && [ -n "$PROFILE_APP_ID" ] && [[ "$PROFILE_APP_ID" != *".$BUNDLE_ID" ]]; then
-    echo "    WARN: 描述文件 application-identifier ($PROFILE_APP_ID) 与 CFBundleIdentifier ($BUNDLE_ID) 不匹配！"
-  fi
-  rm -f "$PROFILE_PLIST"
+WORK_TMP="${RUNNER_TEMP:-/tmp}"
+PROFILE_PLIST="$WORK_TMP/mas-profile-check.plist"
+SIGN_ENTITLEMENTS="$WORK_TMP/mas-entitlements-merged.plist"
+trap 'rm -f "$PROFILE_PLIST" "$SIGN_ENTITLEMENTS"' EXIT
+cp "$BASE_ENTITLEMENTS" "$SIGN_ENTITLEMENTS"
+
+if ! security cms -D -i "$APP/Contents/embedded.provisionprofile" > "$PROFILE_PLIST" 2>/dev/null; then
+  fail "security cms 无法解码 $APP/Contents/embedded.provisionprofile，请确认其为有效 Mac App Store 描述文件"
+fi
+
+PROFILE_APP_ID=$(/usr/libexec/PlistBuddy -c "Print :Entitlements:com.apple.application-identifier" "$PROFILE_PLIST" 2>/dev/null || true)
+PROFILE_TEAM_ID=$(/usr/libexec/PlistBuddy -c "Print :Entitlements:com.apple.developer.team-identifier" "$PROFILE_PLIST" 2>/dev/null || true)
+BETA_ACTIVE=$(/usr/libexec/PlistBuddy -c "Print :Entitlements:beta-reports-active" "$PROFILE_PLIST" 2>/dev/null || true)
+
+if [[ "$PROFILE_APP_ID" == *".*" ]] && [ -n "$BUNDLE_ID" ]; then
+  EFFECTIVE_APP_ID="${PROFILE_APP_ID%\*}${BUNDLE_ID}"
 else
-  echo "    WARN: security cms 无法解码 $APP/Contents/embedded.provisionprofile，请确认其为有效 Mac App Store 描述文件"
+  EFFECTIVE_APP_ID="$PROFILE_APP_ID"
+fi
+
+echo "    bundleId=${BUNDLE_ID:-unknown} profileAppId=${PROFILE_APP_ID:-unknown} effectiveAppId=${EFFECTIVE_APP_ID:-unknown} teamId=${PROFILE_TEAM_ID:-unknown} beta-reports-active=${BETA_ACTIVE:-unset}"
+if [ -n "$BUNDLE_ID" ] && [ -n "$EFFECTIVE_APP_ID" ] && [[ "$EFFECTIVE_APP_ID" != *".$BUNDLE_ID" ]]; then
+  echo "    WARN: 描述文件 application-identifier ($EFFECTIVE_APP_ID) 与 CFBundleIdentifier ($BUNDLE_ID) 不匹配！"
+fi
+
+if [ -n "$EFFECTIVE_APP_ID" ]; then
+  /usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string $EFFECTIVE_APP_ID" "$SIGN_ENTITLEMENTS"
+fi
+if [ -n "$PROFILE_TEAM_ID" ]; then
+  /usr/libexec/PlistBuddy -c "Add :com.apple.developer.team-identifier string $PROFILE_TEAM_ID" "$SIGN_ENTITLEMENTS"
+fi
+if [ "$BETA_ACTIVE" = "true" ] || [ "$BETA_ACTIVE" = "TRUE" ]; then
+  /usr/libexec/PlistBuddy -c "Add :beta-reports-active bool true" "$SIGN_ENTITLEMENTS"
 fi
 
 if [ -d "$APP/Contents/Frameworks" ]; then
@@ -87,14 +108,16 @@ echo "==> 签名应用 ($APPLE_DISTRIBUTION_IDENTITY)"
 # 使用标准文件名 Contents/embedded.provisionprofile 时，codesign 会原生将其作为描述文件封印，
 # 无需 --deep 回退，TestFlight 可正常识别。保留 --deep 仅作为兜底保护。
 if ! codesign --force --sign "$APPLE_DISTRIBUTION_IDENTITY" \
-  --entitlements "$BASE_ENTITLEMENTS" --options runtime --timestamp "$APP" 2>/tmp/mas-codesign.err; then
+  --entitlements "$SIGN_ENTITLEMENTS" --options runtime --timestamp "$APP" 2>/tmp/mas-codesign.err; then
   echo "    WARN: 普通签名失败（$(head -2 /tmp/mas-codesign.err | tail -1)），回退 --deep（可能会导致 ITMS-90889）"
   codesign --force --deep --sign "$APPLE_DISTRIBUTION_IDENTITY" \
-    --entitlements "$BASE_ENTITLEMENTS" --options runtime --timestamp "$APP"
+    --entitlements "$SIGN_ENTITLEMENTS" --options runtime --timestamp "$APP"
 fi
 
 echo "==> 校验签名"
 codesign --verify --deep --strict --verbose=2 "$APP"
+echo "==> 已签入的 entitlements"
+codesign -d --entitlements :- "$APP" 2>/dev/null || true
 
 echo "==> 打包 pkg ($APPLE_INSTALLER_IDENTITY)"
 rm -f "$OUT_DIR"/NRL-Pulse_*.pkg

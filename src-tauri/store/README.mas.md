@@ -75,9 +75,10 @@ MAS_PROVISIONING_PROFILE=~/Downloads/NRL_Pulse.provisionprofile \
 ```
 
 脚本嵌入描述文件、用沙盒 entitlements 签名并打 pkg。
-注意：**不要**在 entitlements 里手写 `com.apple.application-identifier` /
-`com.apple.developer.team-identifier`，Apple 校验会报 90287 拒收（这两项由系统从
-证书与描述文件自动推导）。
+注意：`entitlements.mas.plist` 保持最小权限（不硬编码 Team ID）；签名时由
+`build-mas.sh` 通过 `PlistBuddy` 自动从 `Contents/embedded.provisionprofile`
+提取 `com.apple.application-identifier` / `com.apple.developer.team-identifier`
+（以及 `beta-reports-active`）合并到临时 entitlements 文件中，以满足 TestFlight 校验（避免 `ITMS-90886`）。
 
 ## 上传与提交审核
 
