@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRigStore } from "@/stores/rig";
 import RealisticRigFaceplate from "@/components/RealisticRigFaceplate.vue";
 import DotMatrixFrequency from "@/components/DotMatrixFrequency.vue";
 import { RIG_PROFILES, getRigProfileById } from "@/lib/rig/catalog";
+import { tuneFrequency } from "@/lib/rig/civCodec";
 import {
   formatHexByte,
   RigMeterMath,
@@ -42,8 +43,21 @@ const showSkinModal = ref(false);
 const showFavoritesModal = ref(false);
 const showKeypadModal = ref(false);
 const showSerialConsole = ref(true);
+const FREQ_THROTTLE_MS = 200;
+
 const tuningSegment = ref<"MHz" | "kHz" | "Hz">("kHz");
+const freqPreviewHz = ref<number | null>(null);
+const displayedFrequencyHz = computed(() => freqPreviewHz.value ?? rig.state.frequencyHz);
 const rawInput = ref("");
+
+let lastSentHz = 0;
+let lastSentAtMs = 0;
+let wheelFlushTimer: ReturnType<typeof setTimeout> | null = null;
+let freqDragActive = false;
+let freqDragStartX = 0;
+let freqDragPrevX = 0;
+let freqDragAccum = 0;
+let freqDragMoved = false;
 const keypadInput = ref("");
 const pttLocked = ref(false);
 const brandFilter = ref<RigBrand | "ALL">("ALL");
@@ -111,9 +125,124 @@ const visibleToggles = computed(() =>
   rig.state.capabilities.toggles.filter((t) => t !== "DATA" && t !== "SPLIT"),
 );
 
-function handleWheelTune(deltaSteps: number) {
-  rig.dispatchCommand("tune", tuningSegment.value, String(deltaSteps));
+function clearFreqFlushTimer() {
+  if (wheelFlushTimer !== null) {
+    clearTimeout(wheelFlushTimer);
+    wheelFlushTimer = null;
+  }
 }
+
+function flushFreqPreview() {
+  clearFreqFlushTimer();
+  const finalHz = freqPreviewHz.value;
+  if (finalHz !== null && finalHz !== lastSentHz) {
+    rig.dispatchCommand("frequency", String(finalHz));
+    lastSentHz = finalHz;
+    lastSentAtMs = performance.now();
+  }
+  freqPreviewHz.value = null;
+}
+
+function applyThrottledFreqStep(
+  segment: "MHz" | "kHz" | "Hz",
+  totalSteps: number,
+  scheduleTrailingFlush: boolean,
+) {
+  if (totalSteps === 0) return;
+  const base = freqPreviewHz.value ?? rig.state.frequencyHz;
+  if (freqPreviewHz.value === null) {
+    lastSentHz = base;
+    lastSentAtMs = performance.now();
+  }
+  const nextHz = tuneFrequency(
+    base,
+    segment,
+    totalSteps,
+    rig.state.frequencyMinHz,
+    rig.state.frequencyMaxHz,
+  );
+  freqPreviewHz.value = nextHz;
+  const now = performance.now();
+  if (now - lastSentAtMs >= FREQ_THROTTLE_MS && nextHz !== lastSentHz) {
+    rig.dispatchCommand("frequency", String(nextHz));
+    lastSentHz = nextHz;
+    lastSentAtMs = now;
+  }
+  if (scheduleTrailingFlush) {
+    clearFreqFlushTimer();
+    wheelFlushTimer = setTimeout(() => {
+      flushFreqPreview();
+    }, FREQ_THROTTLE_MS);
+  }
+}
+
+function stepImmediate(seg: "MHz" | "kHz" | "Hz", delta: number) {
+  tuningSegment.value = seg;
+  const base = freqPreviewHz.value ?? rig.state.frequencyHz;
+  clearFreqFlushTimer();
+  freqPreviewHz.value = null;
+  const nextHz = tuneFrequency(
+    base,
+    seg,
+    delta,
+    rig.state.frequencyMinHz,
+    rig.state.frequencyMaxHz,
+  );
+  rig.dispatchCommand("frequency", String(nextHz));
+  lastSentHz = nextHz;
+  lastSentAtMs = performance.now();
+}
+
+function handleWheelTune(deltaSteps: number) {
+  applyThrottledFreqStep(tuningSegment.value, deltaSteps, true);
+}
+
+function onFreqPointerDown(event: PointerEvent) {
+  if (event.button !== 0) return;
+  freqDragActive = true;
+  freqDragMoved = false;
+  freqDragStartX = event.clientX;
+  freqDragPrevX = event.clientX;
+  freqDragAccum = 0;
+}
+
+function onFreqPointerMove(event: PointerEvent) {
+  if (!freqDragActive) return;
+  const dxFromStart = event.clientX - freqDragStartX;
+  if (!freqDragMoved) {
+    if (Math.abs(dxFromStart) < 4) return;
+    freqDragMoved = true;
+    clearFreqFlushTimer();
+    const base = freqPreviewHz.value ?? rig.state.frequencyHz;
+    freqPreviewHz.value = base;
+    lastSentHz = base;
+    lastSentAtMs = performance.now();
+    (event.currentTarget as HTMLElement | null)?.setPointerCapture?.(event.pointerId);
+  }
+  const dx = event.clientX - freqDragPrevX;
+  freqDragPrevX = event.clientX;
+  freqDragAccum += dx / 20;
+  if (Math.abs(freqDragAccum) >= 1) {
+    const steps = Math.trunc(freqDragAccum);
+    freqDragAccum -= steps;
+    applyThrottledFreqStep(tuningSegment.value, steps, false);
+  }
+}
+
+function onFreqPointerUp() {
+  if (!freqDragActive) return;
+  const didDrag = freqDragMoved;
+  freqDragActive = false;
+  freqDragMoved = false;
+  freqDragAccum = 0;
+  if (didDrag) {
+    flushFreqPreview();
+  }
+}
+
+onBeforeUnmount(() => {
+  flushFreqPreview();
+});
 
 function selectBand(band: RigBandPreset) {
   rig.dispatchCommand("frequency", String(band.frequencyHz));
@@ -417,9 +546,16 @@ function fmtLogTime(ms: number): string {
             </span>
           </div>
 
-          <div class="rig-freq-screen" :title="zh ? '滚轮调频，按住 Shift 10 倍步进' : 'Scroll to tune (Shift x10)'">
+          <div
+            class="rig-freq-screen"
+            :title="zh ? '滚轮或左右拖动调频，按住 Shift 10 倍步进' : 'Scroll or drag horizontally to tune (Shift x10)'"
+            @pointerdown="onFreqPointerDown"
+            @pointermove="onFreqPointerMove"
+            @pointerup="onFreqPointerUp"
+            @pointercancel="onFreqPointerUp"
+          >
             <DotMatrixFrequency
-              :frequency-hz="rig.state.frequencyHz"
+              :frequency-hz="displayedFrequencyHz"
               main-color="#ffc200"
               :tuning-segment="tuningSegment"
               :right-aligned="false"
@@ -509,9 +645,9 @@ function fmtLogTime(ms: number): string {
               class="rig-step-group"
               :class="{ active: tuningSegment === seg }"
             >
-              <button @click="tuningSegment = seg; rig.dispatchCommand('tune', seg, '-1')">−</button>
+              <button @click="stepImmediate(seg, -1)">−</button>
               <span @click="tuningSegment = seg">{{ seg }}</span>
-              <button @click="tuningSegment = seg; rig.dispatchCommand('tune', seg, '1')">+</button>
+              <button @click="stepImmediate(seg, 1)">+</button>
             </div>
           </div>
 

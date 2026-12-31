@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRigStore } from "@/stores/rig";
 import DotMatrixFrequency from "@/components/DotMatrixFrequency.vue";
+import { tuneFrequency } from "@/lib/rig/civCodec";
 import {
   formatHexByte,
   RigMeterMath,
@@ -52,15 +53,22 @@ const VFO_STEPS = [
   { label: "1MHz", segment: "MHz" as const, mult: 1 },
 ];
 
+const VFO_THROTTLE_MS = 200;
+
 const stepIndex = ref(2);
 const dialLocked = ref(false);
 const tuningSegment = ref<"MHz" | "kHz" | "Hz">("kHz");
 const dialAngleDeg = ref(0);
 const dialCanvas = ref<HTMLCanvasElement | null>(null);
+const dialPreviewHz = ref<number | null>(null);
+const displayedFrequencyHz = computed(() => dialPreviewHz.value ?? rig.state.frequencyHz);
 
 let vfoDragging = false;
 let vfoPrevAngle = 0;
 let vfoAccumDeg = 0;
+let lastSentHz = 0;
+let lastSentAtMs = 0;
+let wheelFlushTimer: ReturnType<typeof setTimeout> | null = null;
 let activePot: { kind: RigSliderKind; startY: number; basePct: number } | null = null;
 
 const currentStep = computed(() => VFO_STEPS[Math.max(0, Math.min(VFO_STEPS.length - 1, stepIndex.value))]);
@@ -178,14 +186,77 @@ function selectStep(idx: number) {
   tuningSegment.value = VFO_STEPS[idx].segment;
 }
 
+function clearWheelFlushTimer() {
+  if (wheelFlushTimer !== null) {
+    clearTimeout(wheelFlushTimer);
+    wheelFlushTimer = null;
+  }
+}
+
+function flushPreviewFrequency() {
+  clearWheelFlushTimer();
+  const finalHz = dialPreviewHz.value;
+  if (finalHz !== null && finalHz !== lastSentHz) {
+    rig.dispatchCommand("frequency", String(finalHz));
+    lastSentHz = finalHz;
+    lastSentAtMs = performance.now();
+  }
+  dialPreviewHz.value = null;
+}
+
+function applyThrottledStep(
+  segment: "MHz" | "kHz" | "Hz",
+  totalSteps: number,
+  scheduleTrailingFlush: boolean,
+) {
+  if (totalSteps === 0) return;
+  const base = dialPreviewHz.value ?? rig.state.frequencyHz;
+  if (dialPreviewHz.value === null) {
+    lastSentHz = base;
+    lastSentAtMs = performance.now();
+  }
+  const nextHz = tuneFrequency(
+    base,
+    segment,
+    totalSteps,
+    rig.state.frequencyMinHz,
+    rig.state.frequencyMaxHz,
+  );
+  dialPreviewHz.value = nextHz;
+  const now = performance.now();
+  if (now - lastSentAtMs >= VFO_THROTTLE_MS && nextHz !== lastSentHz) {
+    rig.dispatchCommand("frequency", String(nextHz));
+    lastSentHz = nextHz;
+    lastSentAtMs = now;
+  }
+  if (scheduleTrailingFlush) {
+    clearWheelFlushTimer();
+    wheelFlushTimer = setTimeout(() => {
+      flushPreviewFrequency();
+    }, VFO_THROTTLE_MS);
+  }
+}
+
 function stepDelta(detents: number) {
   if (dialLocked.value || detents === 0) return;
   const s = currentStep.value;
-  rig.dispatchCommand("tune", s.segment, String(detents * s.mult));
+  const base = dialPreviewHz.value ?? rig.state.frequencyHz;
+  clearWheelFlushTimer();
+  dialPreviewHz.value = null;
+  const nextHz = tuneFrequency(
+    base,
+    s.segment,
+    detents * s.mult,
+    rig.state.frequencyMinHz,
+    rig.state.frequencyMaxHz,
+  );
+  rig.dispatchCommand("frequency", String(nextHz));
+  lastSentHz = nextHz;
+  lastSentAtMs = performance.now();
 }
 
 function handleWheelTune(deltaSteps: number) {
-  rig.dispatchCommand("tune", tuningSegment.value, String(deltaSteps));
+  applyThrottledStep(tuningSegment.value, deltaSteps, true);
 }
 
 function handleDialWheel(event: WheelEvent) {
@@ -193,16 +264,21 @@ function handleDialWheel(event: WheelEvent) {
   if (dialLocked.value) return;
   const dir = event.deltaY < 0 ? 1 : -1;
   dialAngleDeg.value += dir * 15;
-  stepDelta(dir);
+  applyThrottledStep(currentStep.value.segment, dir * currentStep.value.mult, true);
 }
 
 function onDialPointerDown(event: PointerEvent) {
   const el = dialCanvas.value;
   if (!el || dialLocked.value) return;
+  clearWheelFlushTimer();
   el.setPointerCapture(event.pointerId);
   const rect = el.getBoundingClientRect();
   const cx = rect.left + rect.width / 2;
   const cy = rect.top + rect.height / 2;
+  const base = dialPreviewHz.value ?? rig.state.frequencyHz;
+  dialPreviewHz.value = base;
+  lastSentHz = base;
+  lastSentAtMs = performance.now();
   vfoDragging = true;
   vfoPrevAngle = Math.atan2(event.clientY - cy, event.clientX - cx);
   vfoAccumDeg = 0;
@@ -225,12 +301,14 @@ function onDialPointerMove(event: PointerEvent) {
   if (Math.abs(vfoAccumDeg) >= 15) {
     const steps = Math.trunc(vfoAccumDeg / 15);
     vfoAccumDeg -= steps * 15;
-    stepDelta(steps);
+    applyThrottledStep(currentStep.value.segment, steps * currentStep.value.mult, false);
   }
 }
 
 function onDialPointerUp() {
+  if (!vfoDragging) return;
   vfoDragging = false;
+  flushPreviewFrequency();
 }
 
 function sliderLabel(kind: RigSliderKind): string {
@@ -503,6 +581,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  flushPreviewFrequency();
   window.removeEventListener("pointermove", onPotPointerMove);
   window.removeEventListener("pointerup", onPotPointerUp);
 });
@@ -584,7 +663,7 @@ onBeforeUnmount(() => {
 
             <!-- 5×7 点阵频率显示 -->
             <DotMatrixFrequency
-              :frequency-hz="rig.state.frequencyHz"
+              :frequency-hz="displayedFrequencyHz"
               :main-color="isTx ? '#ff453a' : '#ffbc1a'"
               :tuning-segment="tuningSegment"
               :right-aligned="true"

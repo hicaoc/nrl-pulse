@@ -34,6 +34,7 @@ interface QueuedCommand {
   retries: number;
   isPoll: boolean;
   label: string;
+  coalesceFreq?: boolean;
 }
 
 interface PendingWait {
@@ -69,6 +70,9 @@ export class IcomCivDriver {
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private pendingWait: PendingWait | null = null;
   private voiceTxActive = false;
+  private latestDesiredFreqHz: number | null = null;
+  private pendingFreqQueued = false;
+  private lastUserFreqSetAtMs = 0;
   private state: RigState;
 
   constructor(
@@ -135,6 +139,9 @@ export class IcomCivDriver {
       this.pollTimer = null;
     }
     this.queue.length = 0;
+    this.latestDesiredFreqHz = null;
+    this.pendingFreqQueued = false;
+    this.lastUserFreqSetAtMs = 0;
     if (this.pendingWait) {
       const wait = this.pendingWait;
       this.pendingWait = null;
@@ -179,7 +186,15 @@ export class IcomCivDriver {
   setFrequency(hz: number): void {
     const clamped = Math.max(this.profile.frequencyMinHz, Math.min(this.profile.frequencyMaxHz, Math.round(hz)));
     this.patch({ frequencyHz: clamped });
-    this.enqueue(0x05, encodeFrequencyBcd(clamped, 5), 1, false, `设频率 ${clamped}`);
+    this.latestDesiredFreqHz = clamped;
+    this.lastUserFreqSetAtMs = Date.now();
+    if (!this.pendingFreqQueued) {
+      this.pendingFreqQueued = true;
+      const queued = this.enqueue(0x05, encodeFrequencyBcd(clamped, 5), 1, false, `设频率 ${clamped}`, true);
+      if (!queued) {
+        this.pendingFreqQueued = false;
+      }
+    }
   }
 
   setMode(mode: string, filterIndex?: number): void {
@@ -194,6 +209,7 @@ export class IcomCivDriver {
   selectVfo(vfo: "A" | "B"): void {
     if (!this.profile.capabilities.supportsVfoControl) return;
     const sub = vfo === "B" ? 0x01 : 0x00;
+    this.latestDesiredFreqHz = null;
     this.patch({ activeVfo: vfo });
     this.enqueue(0x07, [sub], 1, false, `VFO ${vfo}`);
     this.enqueue(0x03);
@@ -202,6 +218,7 @@ export class IcomCivDriver {
 
   swapVfo(): void {
     if (!this.profile.capabilities.supportsVfoControl) return;
+    this.latestDesiredFreqHz = null;
     this.patch({
       frequencyHz: this.state.vfoBHz,
       vfoBHz: this.state.frequencyHz,
@@ -378,12 +395,20 @@ export class IcomCivDriver {
     this.patch({ serialLogs: [], txBytesTotal: 0, rxBytesTotal: 0 });
   }
 
-  private enqueue(cmd: number, data: number[] = [], retries = 0, isPoll = false, label = ""): void {
-    if (this.queue.length >= 64) return;
+  private enqueue(
+    cmd: number,
+    data: number[] = [],
+    retries = 0,
+    isPoll = false,
+    label = "",
+    coalesceFreq = false,
+  ): boolean {
+    if (!coalesceFreq && this.queue.length >= 64) return false;
     const bytes = encodeFrame(this.rigAddr, this.ctrlAddr, cmd, data);
     const subCmd = data.length > 0 ? data[0] & 0xff : null;
-    this.queue.push({ bytes, cmd, subCmd, retries, isPoll, label });
+    this.queue.push({ bytes, cmd, subCmd, retries, isPoll, label, coalesceFreq });
     this.drainQueue();
+    return true;
   }
 
   private startPolling(): void {
@@ -412,7 +437,19 @@ export class IcomCivDriver {
     try {
       while (this.attached && this.queue.length > 0) {
         const item = this.queue.shift()!;
-        await this.executeCommand(item);
+        let effective = item;
+        if (item.coalesceFreq) {
+          const targetHz = this.latestDesiredFreqHz;
+          this.pendingFreqQueued = false;
+          if (targetHz !== null) {
+            effective = {
+              ...item,
+              bytes: encodeFrame(this.rigAddr, this.ctrlAddr, 0x05, encodeFrequencyBcd(targetHz, 5)),
+              label: `设频率 ${targetHz}`,
+            };
+          }
+        }
+        await this.executeCommand(effective);
         if (this.pacingMs > 0) await sleep(this.pacingMs);
       }
     } finally {
@@ -507,7 +544,16 @@ export class IcomCivDriver {
       case 0x00:
       case 0x03: {
         const hz = decodeFrequencyBcd(frame.data);
-        if (hz !== null) this.patch({ frequencyHz: hz });
+        if (hz !== null) {
+          const desired = this.latestDesiredFreqHz;
+          const ignoreStale =
+            desired !== null &&
+            hz !== desired &&
+            Date.now() - this.lastUserFreqSetAtMs < 450;
+          if (!ignoreStale) {
+            this.patch({ frequencyHz: hz });
+          }
+        }
         break;
       }
       case 0x01:
