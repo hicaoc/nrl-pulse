@@ -1,0 +1,50 @@
+name: Submit macOS App Store Review
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Marketing version (defaults to package.json version)"
+        required: false
+        type: string
+      build_number:
+        description: "Build number / CFBundleVersion (defaults to tauri.mas.json bundleVersion)"
+        required: false
+        type: string
+      whats_new_zh:
+        description: "Chinese release notes (optional)"
+        required: false
+        type: string
+      whats_new_en:
+        description: "English release notes (optional)"
+        required: false
+        type: string
+      dry_run:
+        description: "List state only without mutating App Store Connect"
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  submit-mas-review:
+    name: Submit macOS Review (ASC)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4.2.2
+
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version: 22
+
+      - name: Submit macOS build to App Review
+        env:
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+          ASC_APP_ID: "6758810758"
+          TARGET_VERSION: ${{ inputs.version }}
+          TARGET_BUILD_NUMBER: ${{ inputs.build_number }}
+          WHATS_NEW_ZH: ${{ inputs.whats_new_zh }}
+          WHATS_NEW_EN: ${{ inputs.whats_new_en }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: node scripts/asc-submit-mac.mjs
