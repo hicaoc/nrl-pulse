@@ -52,8 +52,6 @@ fn parse_hhmmss_secs(s: &str) -> Option<i32> {
 }
 
 pub enum InlineDeleteAction {
-    RecordingOnly(String),
-    DmrCall { call_id: String, file_path: String },
     FmoQso { index: usize, file_path: String },
 }
 
@@ -743,16 +741,6 @@ pub fn render_inline_recording_bar(
                                     .text_color(p.tx)
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         match &delete_action {
-                                            InlineDeleteAction::RecordingOnly(fp) => {
-                                                this.delete_recording(fp.clone(), cx);
-                                            }
-                                            InlineDeleteAction::DmrCall { call_id, file_path } => {
-                                                this.dmr_delete_call(
-                                                    call_id.clone(),
-                                                    Some(file_path.clone()),
-                                                    cx,
-                                                );
-                                            }
                                             InlineDeleteAction::FmoQso { index, file_path } => {
                                                 this.fmo_delete_qso(
                                                     *index,

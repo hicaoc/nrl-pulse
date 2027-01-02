@@ -128,7 +128,7 @@ mod tests {
             let v = ((i as f32) * 0.1).sin() * 8000.0;
             pcm.extend_from_slice(&(v as i16).to_le_bytes());
         }
-        let (encoded, vp, idx) = encode_block(&pcm, 0, 0);
+        let (encoded, _vp, _idx) = encode_block(&pcm, 0, 0);
         assert_eq!(encoded.len(), 320);
         let decoded = decode_block(&encoded, 0, 0);
         assert_eq!(decoded.len(), 1280);

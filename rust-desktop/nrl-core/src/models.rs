@@ -122,6 +122,50 @@ pub struct SubChProxySnapshot {
     pub last_error: String,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CwKeyerSnapshot {
+    pub sending: bool,
+    pub wpm: u8,
+    pub lead_ms: u16,
+    pub hang_ms: u16,
+    pub auto_ptt: bool,
+    pub sidetone_enabled: bool,
+    pub sidetone_hz: u16,
+    pub rx_decode_enabled: bool,
+    pub rx_wpm: u8,
+    pub rx_text: String,
+    pub winkeyer_running: bool,
+    pub winkeyer_bind: String,
+    pub winkeyer_port: u16,
+    pub winkeyer_clients: u32,
+    pub last_text: String,
+    pub last_error: String,
+}
+
+impl Default for CwKeyerSnapshot {
+    fn default() -> Self {
+        Self {
+            sending: false,
+            wpm: 20,
+            lead_ms: 20,
+            hang_ms: 300,
+            auto_ptt: true,
+            sidetone_enabled: true,
+            sidetone_hz: 700,
+            rx_decode_enabled: false,
+            rx_wpm: 20,
+            rx_text: String::new(),
+            winkeyer_running: false,
+            winkeyer_bind: "127.0.0.1".into(),
+            winkeyer_port: 4534,
+            winkeyer_clients: 0,
+            last_text: String::new(),
+            last_error: String::new(),
+        }
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeviceSettings {

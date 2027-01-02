@@ -250,7 +250,6 @@ async fn probe_one(certs_dir: &Path, entry: &serde_json::Value) -> Result<(), St
     );
     let tls = port == 8883;
 
-    let mut last_reject = String::new();
     loop {
         let creds = fmo_auth::mqtt_credentials(certs_dir, &srv, &role)?;
         let u = creds["username"].as_str().unwrap_or("").to_string();
@@ -258,8 +257,7 @@ async fn probe_one(certs_dir: &Path, entry: &serde_json::Value) -> Result<(), St
         match try_login_once(&host, port, tls, &cid, &u, &p).await {
             Attempt::Ok => return Ok(()),
             Attempt::Failed(e) => return Err(e),
-            Attempt::Rejected(e) => {
-                last_reject = e;
+            Attempt::Rejected(last_reject) => {
                 if remaining.is_empty() {
                     return Err(format!(
                         "认证被拒（已轮换全部角色 user/super/admin）：{last_reject}"

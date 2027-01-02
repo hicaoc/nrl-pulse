@@ -16,7 +16,7 @@ use gpui_kit::{
     AnyWindowHandle, AppContext, Bounds, Context, Entity, FontWeight, Hsla, InteractiveElement,
     IntoElement, KeyDownEvent, KeyUpEvent, ParentElement, Render, StatefulInteractiveElement,
     Styled, TaskExt, Window, WindowBackgroundAppearance, WindowBounds, WindowKind, WindowOptions,
-    div, px, rgb, rgba, size,
+    div, px, rgb, size,
 };
 use nrl_core::CoreHandle;
 

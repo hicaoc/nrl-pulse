@@ -1,4 +1,4 @@
-use gpui_kit::{AnyElement, Context, Hsla, IntoElement, ParentElement, Styled, div, px, rgb, rgba};
+use gpui_kit::{AnyElement, Context, Hsla, IntoElement, ParentElement, Styled, div, px};
 
 use crate::state::{AppMode, AppState};
 use crate::theme::palette;

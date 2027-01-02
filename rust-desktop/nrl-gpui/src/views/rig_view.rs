@@ -289,18 +289,22 @@ fn render_realistic_faceplate(state: &AppState, cx: &mut Context<AppState>) -> i
                         .flex()
                         .flex_row()
                         .gap(px(12.0))
-                        // LEFT COLUMN: Bezel LCD + VFO Flywheel Deck
+                        // LEFT COLUMN: Bezel LCD + VFO Flywheel Deck + Rotator/Switch Card
                         .child(
                             div()
+                                .id("rig-fp-left-scroll")
                                 .flex_1()
                                 .min_w(px(460.0))
                                 .h_full()
+                                .min_h_0()
+                                .overflow_y_scroll()
                                 .flex()
                                 .flex_col()
                                 .gap(px(10.0))
                                 // LCD Bezel with 4 corner screws
                                 .child(
                                     div()
+                                        .flex_shrink_0()
                                         .relative()
                                         .p(px(10.0))
                                         .rounded(px(12.0))
@@ -436,16 +440,15 @@ fn render_realistic_faceplate(state: &AppState, cx: &mut Context<AppState>) -> i
                                 // VFO Flywheel Metal Dial Deck
                                 .child(
                                     div()
-                                        .flex_1()
-                                        .min_h(px(230.0))
-                                        .p(px(12.0))
+                                        .flex_shrink_0()
+                                        .px(px(12.0))
+                                        .py(px(10.0))
                                         .rounded(px(12.0))
                                         .bg(rgb(0x181c23))
                                         .border_1()
                                         .border_color(rgb(0x3e4654))
                                         .flex()
                                         .flex_col()
-                                        .justify_between()
                                         .gap(px(8.0))
                                         // STEP Strip
                                         .child(
@@ -468,7 +471,6 @@ fn render_realistic_faceplate(state: &AppState, cx: &mut Context<AppState>) -> i
                                         // Flywheel Dial + flanking hardware round keys
                                         .child(
                                             div()
-                                                .flex_1()
                                                 .flex()
                                                 .items_center()
                                                 .justify_evenly()
@@ -511,21 +513,11 @@ fn render_realistic_faceplate(state: &AppState, cx: &mut Context<AppState>) -> i
                                                         })),
                                                 ),
                                         ),
-                                ),
-                        )
-                        // RIGHT COLUMN: 3x2 Rotary Potentiometer Deck + LED Key Matrix (+ optional HEX)
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w(px(420.0))
-                                .max_w(px(580.0))
-                                .h_full()
-                                .flex()
-                                .flex_col()
-                                .gap(px(10.0))
+                                )
                                 // 3x2 Rotary Potentiometer Knobs Deck
                                 .child(
                                     div()
+                                        .flex_shrink_0()
                                         .p(px(12.0))
                                         .rounded(px(12.0))
                                         .bg(rgb(0x181c23))
@@ -556,14 +548,25 @@ fn render_realistic_faceplate(state: &AppState, cx: &mut Context<AppState>) -> i
                                                 .child(rotary_pot_knob("pot-mic", RigPotKind::MicGain, if zh { "话筒 MIC" } else { "MIC GAIN" }, r.mic_gain, format!("{}%", r.mic_gain), rgb(0xff453a).into(), cx))
                                                 .child(rotary_pot_knob("pot-nr", RigPotKind::NrLevel, if zh { "降噪 NR" } else { "NR LVL" }, r.nr_level, format!("{}%", r.nr_level), rgb(0xc084fc).into(), cx)),
                                         ),
-                                )
+                                ),
+                        )
+                        // RIGHT COLUMN: LED Key Matrix + Rotator/Switch Card + CW Card (+ optional HEX)
+                        .child(
+                            div()
+                                .id("rig-fp-right-scroll")
+                                .flex_1()
+                                .min_w(px(420.0))
+                                .max_w(px(580.0))
+                                .h_full()
+                                .min_h_0()
+                                .overflow_y_scroll()
+                                .flex()
+                                .flex_col()
+                                .gap(px(10.0))
                                 // Hardware LED Key Matrix Deck
                                 .child(
                                     div()
-                                        .id("rig-fp-funcs-scroll")
-                                        .flex_1()
-                                        .min_h_0()
-                                        .overflow_y_scroll()
+                                        .flex_shrink_0()
                                         .p(px(12.0))
                                         .rounded(px(12.0))
                                         .bg(rgb(0x181c23))
@@ -636,13 +639,15 @@ fn render_realistic_faceplate(state: &AppState, cx: &mut Context<AppState>) -> i
                                                     el.child(hw_key("rig-atu", if r.tuner { "ATU ON" } else { "ATU" }, r.tuner, rgb(0x32e67a).into(), cx, |this, cx| this.rig_toggle("ATU", cx)))
                                                         .child(hw_key("rig-tune", if r.tuning { "TUNING" } else { "TUNE" }, r.tuning, rgb(0xffbc1a).into(), cx, |this, cx| this.rig_toggle("TUNE", cx)))
                                                 }),
-                                        )
-                                        .child(render_rig_aux_panel(state, true, zh, cx)),
+                                        ),
                                 )
+                                .child(render_rig_rotator_switch_card(state, true, zh, cx))
+                                .child(render_rig_cw_card(state, true, zh, cx))
                                 // Optional collapsible HEX console
                                 .when(r.show_hex_console, |el| {
                                     el.child(
                                         div()
+                                            .flex_shrink_0()
                                             .h(px(120.0))
                                             .p(px(10.0))
                                             .rounded(px(10.0))
@@ -1007,18 +1012,22 @@ fn render_modern_card(state: &AppState, cx: &mut Context<AppState>) -> impl Into
                 .flex()
                 .flex_row()
                 .gap(px(12.0))
-                // LEFT COLUMN: Frequency/Meters Card + VFO Tuning Card
+                // LEFT COLUMN: Frequency/Meters Card + VFO Tuning Card + Rotator/Switch Card
                 .child(
                     div()
+                        .id("rig-card-left-scroll")
                         .flex_1()
                         .min_w(px(450.0))
                         .h_full()
+                        .min_h_0()
+                        .overflow_y_scroll()
                         .flex()
                         .flex_col()
                         .gap(px(10.0))
                         // Frequency & Meters Card
                         .child(
                             div()
+                                .flex_shrink_0()
                                 .rounded(px(14.0))
                                 .bg(p.card)
                                 .border_1()
@@ -1146,16 +1155,15 @@ fn render_modern_card(state: &AppState, cx: &mut Context<AppState>) -> impl Into
                         // VFO Tuning Card
                         .child(
                             div()
-                                .flex_1()
-                                .min_h(px(225.0))
+                                .flex_shrink_0()
                                 .rounded(px(14.0))
                                 .bg(p.card)
                                 .border_1()
                                 .border_color(p.border)
-                                .p(px(12.0))
+                                .px(px(12.0))
+                                .py(px(10.0))
                                 .flex()
                                 .flex_col()
-                                .justify_between()
                                 .gap(px(8.0))
                                 // STEP strip
                                 .child(
@@ -1178,7 +1186,6 @@ fn render_modern_card(state: &AppState, cx: &mut Context<AppState>) -> impl Into
                                 // Dial + side buttons
                                 .child(
                                     div()
-                                        .flex_1()
                                         .flex()
                                         .items_center()
                                         .justify_evenly()
@@ -1221,21 +1228,11 @@ fn render_modern_card(state: &AppState, cx: &mut Context<AppState>) -> impl Into
                                                 })),
                                         ),
                                 ),
-                        ),
-                )
-                // RIGHT COLUMN: Level/Gain Knobs Card + Band/Mode/Functions Card (+ optional HEX)
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w(px(410.0))
-                        .max_w(px(580.0))
-                        .h_full()
-                        .flex()
-                        .flex_col()
-                        .gap(px(10.0))
+                        )
                         // 3x2 Rotary Potentiometer Knobs Card
                         .child(
                             div()
+                                .flex_shrink_0()
                                 .rounded(px(14.0))
                                 .bg(p.card)
                                 .border_1()
@@ -1271,14 +1268,25 @@ fn render_modern_card(state: &AppState, cx: &mut Context<AppState>) -> impl Into
                                         .child(rotary_pot_knob("card-pot-mic", RigPotKind::MicGain, if zh { "话筒 MIC" } else { "MIC GAIN" }, r.mic_gain, format!("{}%", r.mic_gain), p.tx, cx))
                                         .child(rotary_pot_knob("card-pot-nr", RigPotKind::NrLevel, if zh { "降噪 NR" } else { "NR LVL" }, r.nr_level, format!("{}%", r.nr_level), p.dmr, cx)),
                                 ),
-                        )
+                        ),
+                )
+                // RIGHT COLUMN: Band/Mode/Functions Card + Rotator/Switch Card + CW Card (+ optional HEX)
+                .child(
+                    div()
+                        .id("rig-card-right-scroll")
+                        .flex_1()
+                        .min_w(px(410.0))
+                        .max_w(px(580.0))
+                        .h_full()
+                        .min_h_0()
+                        .overflow_y_scroll()
+                        .flex()
+                        .flex_col()
+                        .gap(px(10.0))
                         // Band / Mode / Functions Card
                         .child(
                             div()
-                                .id("rig-card-funcs-scroll")
-                                .flex_1()
-                                .min_h_0()
-                                .overflow_y_scroll()
+                                .flex_shrink_0()
                                 .rounded(px(14.0))
                                 .bg(p.card)
                                 .border_1()
@@ -1351,13 +1359,15 @@ fn render_modern_card(state: &AppState, cx: &mut Context<AppState>) -> impl Into
                                             el.child(card_chip("rig-card-atu", if r.tuner { "ATU ON" } else { "ATU" }, r.tuner, p.ok, p.ok_soft, cx, |this, cx| this.rig_toggle("ATU", cx)))
                                                 .child(card_chip("rig-card-tune", if r.tuning { "TUNING" } else { "TUNE" }, r.tuning, p.warn, p.warn_soft, cx, |this, cx| this.rig_toggle("TUNE", cx)))
                                         }),
-                                )
-                                .child(render_rig_aux_panel(state, false, zh, cx)),
+                                ),
                         )
+                        .child(render_rig_rotator_switch_card(state, false, zh, cx))
+                        .child(render_rig_cw_card(state, false, zh, cx))
                         // Optional collapsible HEX console
                         .when(r.show_hex_console, |el| {
                             el.child(
                                 div()
+                                    .flex_shrink_0()
                                     .h(px(116.0))
                                     .p(px(10.0))
                                     .rounded(px(12.0))
@@ -1726,7 +1736,7 @@ fn dial_side_btn(
         .into_any_element()
 }
 
-fn render_rig_aux_panel(
+fn render_rig_rotator_switch_card(
     state: &AppState,
     realistic: bool,
     zh: bool,
@@ -1734,7 +1744,9 @@ fn render_rig_aux_panel(
 ) -> impl IntoElement + use<> {
     let p = palette();
     let prefix = if realistic { "rig-fp" } else { "rig-card" };
+    let card_bg: Hsla = if realistic { rgb(0x181c23).into() } else { p.card };
     let border_col: Hsla = if realistic { rgb(0x3e4654).into() } else { p.border };
+    let card_radius = if realistic { 12.0 } else { 14.0 };
     let bg_item: Hsla = if realistic { rgb(0x232933).into() } else { p.elevated };
     let text_main: Hsla = if realistic { rgb(0xe5e7eb).into() } else { p.text };
     let text_muted: Hsla = if realistic { rgb(0x6b7688).into() } else { p.text_muted };
@@ -1873,9 +1885,11 @@ fn render_rig_aux_panel(
     }
 
     div()
-        .pt(px(8.0))
-        .mt(px(4.0))
-        .border_t_1()
+        .flex_shrink_0()
+        .p(px(12.0))
+        .rounded(px(card_radius))
+        .bg(card_bg)
+        .border_1()
         .border_color(border_col)
         .flex()
         .flex_col()
@@ -1989,7 +2003,9 @@ fn render_rig_aux_panel(
         // Antenna Switch row
         .child(
             div()
-                .pt(px(4.0))
+                .pt(px(8.0))
+                .border_t_1()
+                .border_color(border_col)
                 .flex()
                 .flex_wrap()
                 .items_center()
@@ -2044,4 +2060,307 @@ fn render_rig_aux_panel(
                     )
                 }),
         )
+}
+
+fn render_rig_cw_card(
+    state: &AppState,
+    realistic: bool,
+    zh: bool,
+    cx: &mut Context<AppState>,
+) -> impl IntoElement + use<> {
+    let p = palette();
+    let prefix = if realistic { "rig-fp" } else { "rig-card" };
+    let card_bg: Hsla = if realistic { rgb(0x181c23).into() } else { p.card };
+    let border_col: Hsla = if realistic { rgb(0x3e4654).into() } else { p.border };
+    let card_radius = if realistic { 12.0 } else { 14.0 };
+    let bg_item: Hsla = if realistic { rgb(0x232933).into() } else { p.elevated };
+    let text_main: Hsla = if realistic { rgb(0xe5e7eb).into() } else { p.text };
+    let text_muted: Hsla = if realistic { rgb(0x6b7688).into() } else { p.text_muted };
+    let ok_col: Hsla = if realistic { rgb(0x32e67a).into() } else { p.ok };
+    let az_col: Hsla = if realistic { rgb(0xffbc1a).into() } else { p.nrl };
+    let el_col: Hsla = if realistic { rgb(0x38bdf8).into() } else { p.fmo };
+    let stop_col: Hsla = if realistic { rgb(0xff453a).into() } else { p.tx };
+
+    let cw = &state.cw;
+    let macros: &[(&str, &str)] = &[
+        ("CQ", "CQ CQ DE {CALL} {CALL} K"),
+        (if zh { "呼号" } else { "CALL" }, "{CALL}"),
+        ("5NN TU", "5NN TU"),
+        ("73", "73 EE"),
+        ("BK", "BK"),
+        ("?", "?"),
+    ];
+    let mut macro_btns = Vec::new();
+    for (idx, (lbl, tpl)) in macros.iter().enumerate() {
+        let t = *tpl;
+        macro_btns.push(
+            div()
+                .id(gpui_kit::SharedString::from(format!("{prefix}-cwm-{idx}")))
+                .px(px(8.0))
+                .py(px(3.0))
+                .rounded(px(5.0))
+                .cursor_pointer()
+                .bg(bg_item)
+                .border_1()
+                .border_color(border_col)
+                .text_size(px(9.5))
+                .font_weight(gpui_kit::FontWeight::MEDIUM)
+                .text_color(text_main)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.cw_send_macro(t, cx);
+                }))
+                .child(*lbl),
+        );
+    }
+    div()
+        .flex_1()
+        .flex_shrink_0()
+        .p(px(12.0))
+        .rounded(px(card_radius))
+        .bg(card_bg)
+        .border_1()
+        .border_color(border_col)
+        .flex()
+        .flex_col()
+        .gap(px(8.0))
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(6.0))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .items_center()
+                                .gap(px(6.0))
+                                .child(
+                                    div()
+                                        .text_size(px(9.5))
+                                        .font_weight(gpui_kit::FontWeight::BOLD)
+                                        .text_color(if cw.sending { stop_col } else { text_muted })
+                                        .child(if zh { "CW 键控 · ch253" } else { "CW KEYER · ch253" }),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(3.0))
+                                        .child(
+                                            div()
+                                                .id(gpui_kit::SharedString::from(format!("{prefix}-cw-dec")))
+                                                .px(px(5.0))
+                                                .py(px(1.5))
+                                                .rounded(px(4.0))
+                                                .cursor_pointer()
+                                                .bg(bg_item)
+                                                .border_1()
+                                                .border_color(border_col)
+                                                .text_size(px(9.5))
+                                                .text_color(text_main)
+                                                .on_click(cx.listener(|this, _, _, cx| this.cw_set_wpm(-1, cx)))
+                                                .child("-"),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_size(px(10.0))
+                                                .font_weight(gpui_kit::FontWeight::BOLD)
+                                                .text_color(az_col)
+                                                .child(format!("{} WPM", cw.wpm)),
+                                        )
+                                        .child(
+                                            div()
+                                                .id(gpui_kit::SharedString::from(format!("{prefix}-cw-inc")))
+                                                .px(px(5.0))
+                                                .py(px(1.5))
+                                                .rounded(px(4.0))
+                                                .cursor_pointer()
+                                                .bg(bg_item)
+                                                .border_1()
+                                                .border_color(border_col)
+                                                .text_size(px(9.5))
+                                                .text_color(text_main)
+                                                .on_click(cx.listener(|this, _, _, cx| this.cw_set_wpm(1, cx)))
+                                                .child("+"),
+                                        ),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_wrap()
+                                .items_center()
+                                .gap(px(4.0))
+                                .child(
+                                    div()
+                                        .id(gpui_kit::SharedString::from(format!("{prefix}-cw-aptt")))
+                                        .px(px(6.0))
+                                        .py(px(2.0))
+                                        .rounded(px(4.0))
+                                        .cursor_pointer()
+                                        .border_1()
+                                        .bg(if cw.auto_ptt { ok_col.opacity(0.2) } else { bg_item })
+                                        .border_color(if cw.auto_ptt { ok_col } else { border_col })
+                                        .text_size(px(9.5))
+                                        .text_color(if cw.auto_ptt { ok_col } else { text_muted })
+                                        .on_click(cx.listener(|this, _, _, cx| this.cw_toggle_auto_ptt(cx)))
+                                        .child(if zh { "自动PTT" } else { "AutoPTT" }),
+                                )
+                                .child(
+                                    div()
+                                        .id(gpui_kit::SharedString::from(format!("{prefix}-cw-side")))
+                                        .px(px(6.0))
+                                        .py(px(2.0))
+                                        .rounded(px(4.0))
+                                        .cursor_pointer()
+                                        .border_1()
+                                        .bg(if cw.sidetone_enabled { el_col.opacity(0.2) } else { bg_item })
+                                        .border_color(if cw.sidetone_enabled { el_col } else { border_col })
+                                        .text_size(px(9.5))
+                                        .text_color(if cw.sidetone_enabled { el_col } else { text_muted })
+                                        .on_click(cx.listener(|this, _, _, cx| this.cw_toggle_sidetone(cx)))
+                                        .child(if zh { "侧音" } else { "Tone" }),
+                                )
+                                .child(
+                                    div()
+                                        .id(gpui_kit::SharedString::from(format!("{prefix}-cw-wk")))
+                                        .px(px(6.0))
+                                        .py(px(2.0))
+                                        .rounded(px(4.0))
+                                        .cursor_pointer()
+                                        .border_1()
+                                        .bg(if cw.winkeyer_running { ok_col.opacity(0.2) } else { bg_item })
+                                        .border_color(if cw.winkeyer_running { ok_col } else { border_col })
+                                        .text_size(px(9.5))
+                                        .text_color(if cw.winkeyer_running { ok_col } else { text_main })
+                                        .on_click(cx.listener(|this, _, _, cx| this.toggle_winkeyer(cx)))
+                                        .child(if cw.winkeyer_running {
+                                            format!("WK :{} ON", cw.winkeyer_port)
+                                        } else {
+                                            format!("WK :{}", cw.winkeyer_port)
+                                        }),
+                                )
+                                .child(
+                                    div()
+                                        .id(gpui_kit::SharedString::from(format!("{prefix}-cw-key")))
+                                        .px(px(8.0))
+                                        .py(px(2.0))
+                                        .rounded(px(4.0))
+                                        .cursor_pointer()
+                                        .border_1()
+                                        .bg(if cw.sending { az_col.opacity(0.32) } else { bg_item })
+                                        .border_color(az_col)
+                                        .text_size(px(9.5))
+                                        .font_weight(gpui_kit::FontWeight::BOLD)
+                                        .text_color(az_col)
+                                        .on_mouse_down(gpui_kit::MouseButton::Left, cx.listener(|this, _, _, cx| {
+                                            this.cw_direct_key(true, cx);
+                                        }))
+                                        .on_mouse_up(gpui_kit::MouseButton::Left, cx.listener(|this, _, _, cx| {
+                                            this.cw_direct_key(false, cx);
+                                        }))
+                                        .on_mouse_up_out(gpui_kit::MouseButton::Left, cx.listener(|this, _, _, cx| {
+                                            if this.cw.sending {
+                                                this.cw_direct_key(false, cx);
+                                            }
+                                        }))
+                                        .child(if zh { "直键 KEY" } else { "KEY" }),
+                                )
+                                .child(
+                                    div()
+                                        .id(gpui_kit::SharedString::from(format!("{prefix}-cw-stop")))
+                                        .px(px(7.0))
+                                        .py(px(2.0))
+                                        .rounded(px(4.0))
+                                        .cursor_pointer()
+                                        .bg(stop_col.opacity(0.2))
+                                        .border_1()
+                                        .border_color(stop_col)
+                                        .text_size(px(9.5))
+                                        .text_color(stop_col)
+                                        .on_click(cx.listener(|this, _, _, cx| this.cw_abort(cx)))
+                                        .child(if zh { "急停" } else { "ESC" }),
+                                ),
+                        ),
+                )
+                .child(div().flex().flex_wrap().gap(px(5.0)).children(macro_btns))
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(6.0))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(6.0))
+                                .child(
+                                    div()
+                                        .id(gpui_kit::SharedString::from(format!("{prefix}-cw-rxd")))
+                                        .px(px(6.0))
+                                        .py(px(1.5))
+                                        .rounded(px(4.0))
+                                        .cursor_pointer()
+                                        .border_1()
+                                        .bg(if cw.rx_decode_enabled { ok_col.opacity(0.2) } else { bg_item })
+                                        .border_color(if cw.rx_decode_enabled { ok_col } else { border_col })
+                                        .text_size(px(9.5))
+                                        .text_color(if cw.rx_decode_enabled { ok_col } else { text_muted })
+                                        .on_click(cx.listener(|this, _, _, cx| this.cw_toggle_rx_decode(cx)))
+                                        .child(if zh {
+                                            if cw.rx_decode_enabled { "RX 译码: 开" } else { "RX 译码: 关" }
+                                        } else if cw.rx_decode_enabled {
+                                            "RX Decode: ON"
+                                        } else {
+                                            "RX Decode: OFF"
+                                        }),
+                                )
+                                .when(cw.rx_decode_enabled, |el| {
+                                    el.child(
+                                        div()
+                                            .text_size(px(9.5))
+                                            .text_color(text_muted)
+                                            .child(format!("~{} WPM", cw.rx_wpm)),
+                                    )
+                                }),
+                        )
+                        .child(
+                            div()
+                                .id(gpui_kit::SharedString::from(format!("{prefix}-cw-clr")))
+                                .px(px(6.0))
+                                .py(px(1.5))
+                                .rounded(px(4.0))
+                                .cursor_pointer()
+                                .bg(bg_item)
+                                .border_1()
+                                .border_color(border_col)
+                                .text_size(px(9.0))
+                                .text_color(text_muted)
+                                .on_click(cx.listener(|this, _, _, cx| this.cw_clear_rx_text(cx)))
+                                .child(if zh { "清屏" } else { "Clear" }),
+                        ),
+                )
+                .when(cw.rx_decode_enabled || !cw.rx_text.is_empty(), |el| {
+                    el.child(
+                        div()
+                            .w_full()
+                            .px(px(8.0))
+                            .py(px(5.0))
+                            .rounded(px(6.0))
+                            .bg(bg_item)
+                            .border_1()
+                            .border_color(border_col)
+                            .text_size(px(10.5))
+                            .text_color(ok_col)
+                            .child(if cw.rx_text.is_empty() {
+                                if zh { "等待 CW 音频信号 (700Hz)…".to_string() } else { "Listening for CW tone (700Hz)…".to_string() }
+                            } else {
+                                cw.rx_text.clone()
+                            }),
+                    )
+                })
 }

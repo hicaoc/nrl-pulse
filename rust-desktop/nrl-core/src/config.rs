@@ -105,6 +105,56 @@ fn default_proxy_port() -> u16 {
     4002
 }
 
+fn default_cw_wpm() -> u8 {
+    20
+}
+
+fn default_cw_lead_ms() -> u16 {
+    20
+}
+
+fn default_cw_hang_ms() -> u16 {
+    300
+}
+
+fn default_cw_tone_hz() -> u16 {
+    700
+}
+
+fn default_winkeyer_port() -> u16 {
+    4534
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct CwConfig {
+    pub wpm: u8,
+    pub lead_ms: u16,
+    pub hang_ms: u16,
+    pub auto_ptt: bool,
+    pub sidetone_enabled: bool,
+    pub sidetone_hz: u16,
+    pub rx_decode_enabled: bool,
+    pub winkeyer_bind: String,
+    pub winkeyer_port: u16,
+}
+
+impl Default for CwConfig {
+    fn default() -> Self {
+        Self {
+            wpm: default_cw_wpm(),
+            lead_ms: default_cw_lead_ms(),
+            hang_ms: default_cw_hang_ms(),
+            auto_ptt: true,
+            sidetone_enabled: true,
+            sidetone_hz: default_cw_tone_hz(),
+            rx_decode_enabled: false,
+            winkeyer_bind: default_loopback_bind(),
+            winkeyer_port: default_winkeyer_port(),
+        }
+    }
+}
+
 fn default_switch_presets() -> Vec<SwitchPreset> {
     vec![
         SwitchPreset {
@@ -273,6 +323,8 @@ pub struct RuntimeConfig {
     pub antenna_switch: SwitchConfig,
     #[serde(default)]
     pub tcp_map: TcpMapConfig,
+    #[serde(default)]
+    pub cw: CwConfig,
 }
 
 impl RuntimeConfig {
@@ -328,6 +380,7 @@ impl Default for RuntimeConfig {
             rotator: RotatorConfig::default(),
             antenna_switch: SwitchConfig::default(),
             tcp_map: TcpMapConfig::default(),
+            cw: CwConfig::default(),
         }
     }
 }
@@ -402,6 +455,16 @@ fn normalize_config(config: &mut RuntimeConfig) {
         config.tcp_map.local_port = default_proxy_port();
     }
     config.tcp_map.sub_channel = config.tcp_map.sub_channel.clamp(1, 249);
+    config.cw.wpm = config.cw.wpm.clamp(5, 45);
+    config.cw.lead_ms = config.cw.lead_ms.min(500);
+    config.cw.hang_ms = config.cw.hang_ms.min(3000);
+    config.cw.sidetone_hz = config.cw.sidetone_hz.clamp(350, 1200);
+    if config.cw.winkeyer_bind.trim().is_empty() {
+        config.cw.winkeyer_bind = default_loopback_bind();
+    }
+    if config.cw.winkeyer_port == 0 {
+        config.cw.winkeyer_port = default_winkeyer_port();
+    }
     normalize_serial_tunnel(&mut config.serial_tunnel);
 }
 

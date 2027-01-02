@@ -6,9 +6,18 @@ pub const NRL_CPUID_UNUSED: [u8; 4] = [0, 0, 0, 0];
 
 // NRL Type 12 header extension (packet[32] = sub_channel, packet[33] = ctrl_bits)
 pub const NRL_SUBCH_SCI: u8 = 0;
+pub const NRL_SUBCH_CW: u8 = 253;
 pub const NRL_SUBCH_CTRL: u8 = 254;
 pub const NRL_CTRL_CMD_DIR_REQ: u8 = 0x10;
 pub const NRL_CTRL_CMD_DIR_RESP: u8 = 0x11;
+
+pub const NRL_CW_CMD_TEXT: u8 = 0x01;
+pub const NRL_CW_CMD_ABORT: u8 = 0x02;
+pub const NRL_CW_CMD_CONFIG: u8 = 0x03;
+pub const NRL_CW_CMD_TIMED: u8 = 0x04;
+pub const NRL_CW_CMD_DIRECT: u8 = 0x05;
+pub const NRL_CW_CMD_STATUS_REQ: u8 = 0x10;
+pub const NRL_CW_CMD_STATUS_RESP: u8 = 0x11;
 
 pub const NRL_CTRL_DTR: u8 = 0x01;
 pub const NRL_CTRL_RTS: u8 = 0x02;

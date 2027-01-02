@@ -1,6 +1,6 @@
 [package]
 name = "nrl-core"
-version = "0.3.0"
+version = "0.3.1"
 description = "Tauri-independent core engine for NRL, FMO, and DMR"
 edition = "2021"
 

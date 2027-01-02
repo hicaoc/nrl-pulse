@@ -5,6 +5,7 @@ pub mod audio_aec_mac;
 #[cfg(target_os = "windows")]
 pub mod audio_aec_win;
 pub mod config;
+pub mod cw;
 pub mod dmr;
 pub mod events;
 pub mod fmo;

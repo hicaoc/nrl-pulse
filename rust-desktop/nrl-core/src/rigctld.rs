@@ -47,6 +47,8 @@ pub struct RigctldReply {
     pub close: bool,
     pub cat_bytes: Option<Vec<u8>>,
     pub ptt_action: Option<bool>,
+    pub morse_text: Option<String>,
+    pub stop_morse: bool,
     pub state_changed: bool,
 }
 
@@ -54,6 +56,8 @@ pub struct RigctldReply {
 pub struct RigctldCallbacks {
     pub on_cat_bytes: Arc<dyn Fn(Vec<u8>) + Send + Sync>,
     pub on_ptt: Arc<dyn Fn(bool) + Send + Sync>,
+    pub on_send_morse: Arc<dyn Fn(String) + Send + Sync>,
+    pub on_stop_morse: Arc<dyn Fn() + Send + Sync>,
     pub on_state_changed: Arc<dyn Fn(RigctldSnapshot) + Send + Sync>,
 }
 
@@ -259,6 +263,12 @@ async fn handle_client(
                         }
                         if let Some(ptt) = reply.ptt_action {
                             (callbacks.on_ptt)(ptt);
+                        }
+                        if let Some(morse) = reply.morse_text {
+                            (callbacks.on_send_morse)(morse);
+                        }
+                        if reply.stop_morse {
+                            (callbacks.on_stop_morse)();
                         }
                         if reply.state_changed {
                             (callbacks.on_state_changed)(srv.snapshot().await);
@@ -490,6 +500,19 @@ pub fn handle_rigctld_line(st: &mut RigctldSharedState, raw_line: &str) -> Rigct
             response: format_ok(ext_label, &["1".to_string()]),
             ..Default::default()
         },
+        "b" | "\\send_morse" => {
+            let text = parts.collect::<Vec<_>>().join(" ").trim().to_string();
+            RigctldReply {
+                response: format_ok(ext_label, &[]),
+                morse_text: if text.is_empty() { None } else { Some(text) },
+                ..Default::default()
+            }
+        }
+        "\\stop_morse" => RigctldReply {
+            response: format_ok(ext_label, &[]),
+            stop_morse: true,
+            ..Default::default()
+        },
         "\\dump_state" => {
             let mut resp = String::new();
             // Minimal Hamlib rigctld protocol v1 dump accepted by WSJT-X 2.6/2.7+, JTDX, FLDigi
@@ -579,5 +602,16 @@ mod tests {
         let dump = handle_rigctld_line(&mut st, "\\dump_state").response;
         assert!(dump.starts_with("1\n"));
         assert!(dump.contains("150000.000000"));
+    }
+
+    #[test]
+    fn rigctld_send_and_stop_morse() {
+        let mut st = RigctldSharedState::default();
+        let r = handle_rigctld_line(&mut st, "b CQ DE BH4RPN");
+        assert_eq!(r.response, "RPRT 0\n");
+        assert_eq!(r.morse_text, Some("CQ DE BH4RPN".to_string()));
+        let r2 = handle_rigctld_line(&mut st, "\\stop_morse");
+        assert_eq!(r2.response, "RPRT 0\n");
+        assert!(r2.stop_morse);
     }
 }

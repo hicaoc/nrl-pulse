@@ -11,17 +11,19 @@ use tokio::sync::{Mutex, RwLock};
 
 use crate::audio::{AudioEngine, RxChannel};
 use crate::config::{RuntimeConfig, SerialTunnelConfig};
+use crate::cw::{synthesize_cw_sidetone_8k, CwRxDecoder, WinKeyerCallbacks, WinKeyerServer};
 use crate::dmr::DmrState;
 use crate::fmo::state::FmoState;
 use crate::models::{
-    AtState, ChatMessageEvent, DeviceSettings, PresenceItem, RealtimeAudioState, RemoteCtrlLines,
-    RemoteTcpTarget, RigctldSnapshot, RotatorSnapshot, RuntimeBootstrap, SerialTunnelSnapshot,
-    SessionSnapshot, SubChProxySnapshot, TimelineEvent,
+    AtState, ChatMessageEvent, CwKeyerSnapshot, DeviceSettings, PresenceItem, RealtimeAudioState,
+    RemoteCtrlLines, RemoteTcpTarget, RigctldSnapshot, RotatorSnapshot, RuntimeBootstrap,
+    SerialTunnelSnapshot, SessionSnapshot, SubChProxySnapshot, TimelineEvent,
 };
 use crate::nrl::{
     NRL_CTRL_CMD_DIR_REQ, NRL_CTRL_CMD_DIR_RESP, NRL_CTRL_CTS, NRL_CTRL_DCD, NRL_CTRL_DSR,
-    NRL_CTRL_DTR, NRL_CTRL_PTT, NRL_CTRL_RI, NRL_CTRL_RTS, NRL_CTRL_VALID, NRL_SUBCH_CTRL,
-    NRL_SUBCH_SCI,
+    NRL_CTRL_DTR, NRL_CTRL_PTT, NRL_CTRL_RI, NRL_CTRL_RTS, NRL_CTRL_VALID, NRL_CW_CMD_ABORT,
+    NRL_CW_CMD_CONFIG, NRL_CW_CMD_DIRECT, NRL_CW_CMD_STATUS_REQ, NRL_CW_CMD_STATUS_RESP,
+    NRL_CW_CMD_TEXT, NRL_SUBCH_CTRL, NRL_SUBCH_CW, NRL_SUBCH_SCI,
 };
 use crate::opus::{NrlOpusDecoder, NrlOpusEncoder};
 use crate::rigctld::{RigctldCallbacks, RigctldServer};
@@ -169,6 +171,10 @@ pub struct RuntimeState {
     rigctld: RigctldServer,
     rotctld: RotctldServer,
     subch_proxy: SubChannelTcpProxy,
+    winkeyer: WinKeyerServer,
+    cw_rx_decoder: Arc<std::sync::Mutex<CwRxDecoder>>,
+    cw_rx_decode_enabled: Arc<AtomicBool>,
+    cw_state: Arc<RwLock<CwKeyerSnapshot>>,
     remote_ctrl: Arc<RwLock<RemoteCtrlLines>>,
     remote_tcp_targets: Arc<RwLock<Vec<RemoteTcpTarget>>>,
     remote_ptt_keepalive_running: Arc<AtomicBool>,
@@ -278,6 +284,10 @@ impl RuntimeState {
             rigctld: RigctldServer::new(),
             rotctld: RotctldServer::new(),
             subch_proxy: SubChannelTcpProxy::new(),
+            winkeyer: WinKeyerServer::new(),
+            cw_rx_decoder: Arc::new(std::sync::Mutex::new(CwRxDecoder::default())),
+            cw_rx_decode_enabled: Arc::new(AtomicBool::new(false)),
+            cw_state: Arc::new(RwLock::new(CwKeyerSnapshot::default())),
             remote_ctrl: Arc::new(RwLock::new(RemoteCtrlLines::default())),
             remote_tcp_targets: Arc::new(RwLock::new(Vec::new())),
             remote_ptt_keepalive_running: Arc::new(AtomicBool::new(false)),
@@ -1432,6 +1442,8 @@ impl RuntimeState {
         }
         let rt = self.clone();
         let rt_ptt = self.clone();
+        let rt_cw = self.clone();
+        let rt_cw_stop = self.clone();
         let rt_state = self.clone();
         let callbacks = RigctldCallbacks {
             on_cat_bytes: Arc::new(move |bytes| {
@@ -1449,6 +1461,18 @@ impl RuntimeState {
                     };
                     let _ = r.send_ctrl_lines(dtr, rts, on).await;
                     r.set_transmit_proto("nrl", on).await;
+                });
+            }),
+            on_send_morse: Arc::new(move |text| {
+                let r = rt_cw.clone();
+                tokio::spawn(async move {
+                    let _ = r.cw_send_text(text, None).await;
+                });
+            }),
+            on_stop_morse: Arc::new(move || {
+                let r = rt_cw_stop.clone();
+                tokio::spawn(async move {
+                    let _ = r.cw_abort().await;
                 });
             }),
             on_state_changed: Arc::new(move |snap| {
@@ -1740,6 +1764,32 @@ impl RuntimeState {
                     self.throttled_emit_snapshot(app).await;
                 }
             }
+            NRL_SUBCH_CW => {
+                if data.first() == Some(&NRL_CW_CMD_STATUS_RESP) && data.len() > 1 {
+                    if let Ok(val) = serde_json::from_slice::<serde_json::Value>(&data[1..]) {
+                        let snap = {
+                            let mut c = self.cw_state.write().await;
+                            if let Some(s) = val.get("sending").and_then(|v| v.as_u64()) {
+                                c.sending = s != 0;
+                            }
+                            if let Some(w) = val.get("wpm").and_then(|v| v.as_u64()) {
+                                c.wpm = (w as u8).clamp(5, 45);
+                            }
+                            if let Some(l) = val.get("lead").and_then(|v| v.as_u64()) {
+                                c.lead_ms = l as u16;
+                            }
+                            if let Some(h) = val.get("hang").and_then(|v| v.as_u64()) {
+                                c.hang_ms = h as u16;
+                            }
+                            if let Some(a) = val.get("auto_ptt").and_then(|v| v.as_u64()) {
+                                c.auto_ptt = a != 0;
+                            }
+                            c.clone()
+                        };
+                        let _ = app.emit("runtime://cw-state", snap);
+                    }
+                }
+            }
             NRL_SUBCH_CTRL => {
                 if data.first() == Some(&NRL_CTRL_CMD_DIR_RESP) && data.len() > 1 {
                     if let Ok(val) = serde_json::from_slice::<serde_json::Value>(&data[1..]) {
@@ -1922,6 +1972,229 @@ impl RuntimeState {
 
     pub async fn stop_subch_proxy(&self) -> SubChProxySnapshot {
         self.subch_proxy.stop().await
+    }
+
+    pub async fn cw_snapshot(&self) -> CwKeyerSnapshot {
+        self.cw_state.read().await.clone()
+    }
+
+    async fn emit_cw_state(&self) {
+        let snap = self.cw_state.read().await.clone();
+        if let Some(app) = self.app.read().await.clone() {
+            let _ = app.emit("runtime://cw-state", snap);
+        }
+    }
+
+    pub async fn cw_send_text(&self, text: String, wpm_override: Option<u8>) -> Result<(), String> {
+        let clean = text.trim().to_ascii_uppercase();
+        if clean.is_empty() {
+            return Ok(());
+        }
+        let (wpm, sidetone, tone_hz) = {
+            let cfg = self.inner.read().await.config.cw.clone();
+            let w = wpm_override.unwrap_or(cfg.wpm).clamp(5, 45);
+            let mut st = self.cw_state.write().await;
+            st.wpm = w;
+            st.last_text = clean.clone();
+            st.sending = true;
+            st.last_error.clear();
+            (w, st.sidetone_enabled, cfg.sidetone_hz)
+        };
+        if sidetone {
+            let pcm = synthesize_cw_sidetone_8k(&clean, wpm, tone_hz);
+            let me = self.clone();
+            tokio::spawn(async move {
+                // Feed in 160-sample chunks (20ms) so playback starts immediately.
+                for chunk in pcm.chunks(160) {
+                    me.enqueue_monitor_pcm(chunk);
+                    tokio::time::sleep(std::time::Duration::from_millis(18)).await;
+                }
+            });
+        }
+        let mut payload = Vec::with_capacity(2 + clean.len());
+        payload.push(NRL_CW_CMD_TEXT);
+        payload.push(wpm);
+        payload.extend_from_slice(clean.as_bytes());
+        let res = self.send_subchannel_bytes(NRL_SUBCH_CW, payload).await;
+        self.emit_cw_state().await;
+        res
+    }
+
+    pub async fn cw_abort(&self) -> Result<(), String> {
+        {
+            let mut st = self.cw_state.write().await;
+            st.sending = false;
+        }
+        let res = self
+            .send_subchannel_bytes(NRL_SUBCH_CW, vec![NRL_CW_CMD_ABORT])
+            .await;
+        self.emit_cw_state().await;
+        res
+    }
+
+    pub async fn cw_direct_key(&self, key_down: bool) -> Result<(), String> {
+        {
+            let mut st = self.cw_state.write().await;
+            st.sending = key_down;
+        }
+        let res = self
+            .send_subchannel_bytes(NRL_SUBCH_CW, vec![NRL_CW_CMD_DIRECT, u8::from(key_down)])
+            .await;
+        self.emit_cw_state().await;
+        res
+    }
+
+    pub async fn cw_set_config(
+        &self,
+        wpm: u8,
+        lead_ms: u16,
+        hang_ms: u16,
+        auto_ptt: bool,
+        sidetone_enabled: bool,
+    ) -> Result<(), String> {
+        let w = wpm.clamp(5, 45);
+        let l = lead_ms.min(500);
+        let h = hang_ms.min(3000);
+        {
+            let mut g = self.inner.write().await;
+            g.config.cw.wpm = w;
+            g.config.cw.lead_ms = l;
+            g.config.cw.hang_ms = h;
+            g.config.cw.auto_ptt = auto_ptt;
+            g.config.cw.sidetone_enabled = sidetone_enabled;
+            if let Some(app) = self.app.read().await.clone() {
+                let _ = crate::config::save(&app, &g.config);
+            }
+        }
+        {
+            let mut st = self.cw_state.write().await;
+            st.wpm = w;
+            st.lead_ms = l;
+            st.hang_ms = h;
+            st.auto_ptt = auto_ptt;
+            st.sidetone_enabled = sidetone_enabled;
+        }
+        let mut payload = vec![NRL_CW_CMD_CONFIG, w];
+        payload.extend_from_slice(&l.to_be_bytes());
+        payload.extend_from_slice(&h.to_be_bytes());
+        payload.push(u8::from(auto_ptt));
+        let res = self.send_subchannel_bytes(NRL_SUBCH_CW, payload).await;
+        self.emit_cw_state().await;
+        res
+    }
+
+    pub async fn cw_query_status(&self) -> Result<(), String> {
+        self.send_subchannel_bytes(NRL_SUBCH_CW, vec![NRL_CW_CMD_STATUS_REQ])
+            .await
+    }
+
+    pub async fn cw_set_rx_decode(&self, enabled: bool) {
+        self.cw_rx_decode_enabled.store(enabled, Ordering::Relaxed);
+        {
+            let mut g = self.inner.write().await;
+            g.config.cw.rx_decode_enabled = enabled;
+            if let Some(app) = self.app.read().await.clone() {
+                let _ = crate::config::save(&app, &g.config);
+            }
+        }
+        {
+            let mut st = self.cw_state.write().await;
+            st.rx_decode_enabled = enabled;
+        }
+        self.emit_cw_state().await;
+    }
+
+    pub async fn cw_clear_rx_text(&self) {
+        if let Ok(mut dec) = self.cw_rx_decoder.lock() {
+            dec.clear();
+        }
+        {
+            let mut st = self.cw_state.write().await;
+            st.rx_text.clear();
+        }
+        self.emit_cw_state().await;
+    }
+
+    pub async fn start_winkeyer(&self, bind_addr: String, port: u16) -> Result<CwKeyerSnapshot, String> {
+        let initial_wpm = {
+            let mut g = self.inner.write().await;
+            g.config.cw.winkeyer_bind = bind_addr.clone();
+            g.config.cw.winkeyer_port = port;
+            if let Some(app) = self.app.read().await.clone() {
+                let _ = crate::config::save(&app, &g.config);
+            }
+            g.config.cw.wpm
+        };
+        let rt_t = self.clone();
+        let rt_a = self.clone();
+        let rt_d = self.clone();
+        let rt_c = self.clone();
+        let rt_s = self.clone();
+        let cb = WinKeyerCallbacks {
+            on_text: Arc::new(move |txt, wpm| {
+                let r = rt_t.clone();
+                tokio::spawn(async move {
+                    let _ = r.cw_send_text(txt, Some(wpm)).await;
+                });
+            }),
+            on_abort: Arc::new(move || {
+                let r = rt_a.clone();
+                tokio::spawn(async move {
+                    let _ = r.cw_abort().await;
+                });
+            }),
+            on_direct_key: Arc::new(move |kd| {
+                let r = rt_d.clone();
+                tokio::spawn(async move {
+                    let _ = r.cw_direct_key(kd).await;
+                });
+            }),
+            on_config: Arc::new(move |wpm_opt, lh_opt| {
+                let r = rt_c.clone();
+                tokio::spawn(async move {
+                    let cur = r.cw_state.read().await.clone();
+                    let w = wpm_opt.unwrap_or(cur.wpm);
+                    let (l, h) = lh_opt.unwrap_or((cur.lead_ms, cur.hang_ms));
+                    let _ = r.cw_set_config(w, l, h, cur.auto_ptt, cur.sidetone_enabled).await;
+                });
+            }),
+            on_clients_changed: Arc::new(move |running, bind, p, cnt| {
+                let r = rt_s.clone();
+                tokio::spawn(async move {
+                    {
+                        let mut st = r.cw_state.write().await;
+                        st.winkeyer_running = running;
+                        st.winkeyer_bind = bind;
+                        st.winkeyer_port = p;
+                        st.winkeyer_clients = cnt;
+                    }
+                    r.emit_cw_state().await;
+                });
+            }),
+        };
+        let (b, p) = self.winkeyer.start(bind_addr, port, initial_wpm, cb).await?;
+        {
+            let mut st = self.cw_state.write().await;
+            st.winkeyer_running = true;
+            st.winkeyer_bind = b;
+            st.winkeyer_port = p;
+            st.last_error.clear();
+        }
+        let snap = self.cw_snapshot().await;
+        self.emit_cw_state().await;
+        Ok(snap)
+    }
+
+    pub async fn stop_winkeyer(&self) -> CwKeyerSnapshot {
+        self.winkeyer.stop().await;
+        {
+            let mut st = self.cw_state.write().await;
+            st.winkeyer_running = false;
+            st.winkeyer_clients = 0;
+        }
+        let snap = self.cw_snapshot().await;
+        self.emit_cw_state().await;
+        snap
     }
 
     pub async fn send_radio_json_text(&self, message: String) -> Result<(), String> {
@@ -2164,6 +2437,27 @@ impl RuntimeState {
 
     pub fn enqueue_received_pcm(&self, pcm: &[i16], channel: RxChannel) {
         self.audio.enqueue_received_pcm(pcm, channel);
+        if channel == RxChannel::Nrl && self.cw_rx_decode_enabled.load(Ordering::Relaxed) {
+            let decoded_info = self.cw_rx_decoder.lock().ok().and_then(|mut dec| {
+                let newly = dec.feed(pcm);
+                if newly.is_empty() {
+                    None
+                } else {
+                    Some((dec.decoded_text.clone(), dec.estimated_wpm))
+                }
+            });
+            if let Some((text, est_wpm)) = decoded_info {
+                let me = self.clone();
+                tokio::spawn(async move {
+                    {
+                        let mut st = me.cw_state.write().await;
+                        st.rx_text = text;
+                        st.rx_wpm = est_wpm;
+                    }
+                    me.emit_cw_state().await;
+                });
+            }
+        }
     }
 
     pub fn enqueue_monitor_pcm(&self, pcm: &[i16]) {

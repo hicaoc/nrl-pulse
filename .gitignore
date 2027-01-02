@@ -1,11 +1,5 @@
-node_modules
-dist
-src-tauri/target
+rust-desktop/target
 *.log
+.DS_Store
 .claude
 .playwright-mcp
-
-release-test
-.DS_Store
-rust-desktop/target
-release-store

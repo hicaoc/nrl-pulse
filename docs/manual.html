@@ -408,7 +408,7 @@
     <a href="#ch6"><span class="num">06</span>DMR 数字通信操作指南</a>
     <a href="#ch7"><span class="num">07</span>RIG 电台远程控制指南</a>
     <a href="#ch8"><span class="num">08</span>WALL 多模监控大屏指南</a>
-    <a href="#ch9"><span class="num">09</span>COM 串口透传模式指南</a>
+    <a href="#ch9"><span class="num">09</span>COM 网关、旋转器与远程 CW</a>
     <a href="#ch10"><span class="num">10</span>PTT 悬浮窗与频谱瀑布图</a>
     <a href="#ch11"><span class="num">11</span>通话记录与录音管理</a>
     <a href="#ch12"><span class="num">12</span>音频设备、蓝牙与声学处理</a>
@@ -1105,6 +1105,97 @@ chmod +x ~/nrl-pulse/nrl-pulse
         <div class="callout-title">💡 使用前提</div>
         请先在 NRL 模式连接到目标服务器与群组，再启动串口网关或 <code>rigctld</code>。若使用物理串口，请确认未同时被其他串口调试软件占用。
       </div>
+
+      <h3>NRL Type 12 多子通道与硬控制线扩展（零服务端改造）</h3>
+      <p>为了在<strong>不修改 <code>nrllink</code> 服务端</strong>的前提下同时承载电台 CAT、硬件控制引脚、局域网设备与远程 CW 键控，NRL2 Type 12 帧尾部扩展了两个向后兼容字节：</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>字节</th><th>名称</th><th>定义说明</th></tr></thead>
+          <tbody>
+            <tr><td><code>packet[32]</code></td><td><code>sub_channel</code></td><td><code>0</code> = 远端 UART1（电台 CI-V / CAT）；<code>1..8</code> = ESP32 局域网 TCP 目标（旋转器 / 切换器等）；<code>253</code> = 远程硬件 CW 键控；<code>254</code> = TCP 目标目录 JSON</td></tr>
+            <tr><td><code>packet[33]</code></td><td><code>ctrl_bits</code></td><td><code>bit0=DTR</code> · <code>bit1=RTS</code> · <code>bit2=CTS</code> · <code>bit3=DSR</code> · <code>bit4=DCD</code> · <code>bit5=RI</code> · <code>bit6=PTT</code> · <code>bit7=VALID</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>GS-232B 旋转器、天线切换器与 RIG 开关机</h3>
+      <ul>
+        <li><strong>ESP32 多目标局域网 TCP 桥</strong>：在 ESP32 Web 门户 <code>/serial</code>（或 <code>GET/POST /api/tcp_targets</code>）中为子通道 <code>1..8</code> 配置局域网设备 IP+端口（如 GS-232B 旋转器、天线切换器），桌面端可一键读取目录。</li>
+        <li><strong>GS-232B 旋转器 &amp; <code>rotctld</code>（<code>127.0.0.1:4533</code>）</strong>：桌面端内置方位/仰角监控、8 向快捷按钮、急停与 Hamlib <code>rotctld</code> 服务；天线切换器支持一键通道切换与<strong>本地 TCP 映射代理</strong>。</li>
+        <li><strong>双处可操作 + 电台开关机</strong>：旋转器、天线切换器与 CW 键控面板同时集成在 <strong>COM 页</strong>与 <strong>RIG 拟真/现代双皮肤</strong>中，并支持 <strong>CI-V / CAT 远程开机与关机</strong>。</li>
+      </ul>
+
+      <h3>远程硬件 CW 键控、WinKeyer（:4534）与自动译码</h3>
+      <figure class="diagram">
+        <svg viewBox="0 0 780 185" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="远程硬件 CW 与 WinKeyer 架构图">
+          <defs>
+            <marker id="arrCw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#ff9157"/>
+            </marker>
+          </defs>
+          <rect x="12" y="18" width="168" height="44" rx="8" fill="#182230" stroke="#3b82f6" stroke-width="1.5"/>
+          <text x="96" y="38" fill="#e2e8f0" font-size="12" font-weight="600" text-anchor="middle">N1MM+ / Log4OM / DXLog</text>
+          <text x="96" y="54" fill="#93c5fd" font-size="10" text-anchor="middle">K1EL WinKeyer :4534</text>
+
+          <rect x="12" y="72" width="168" height="44" rx="8" fill="#182230" stroke="#2dd4bf" stroke-width="1.5"/>
+          <text x="96" y="92" fill="#e2e8f0" font-size="12" font-weight="600" text-anchor="middle">WSJT-X / Hamlib</text>
+          <text x="96" y="108" fill="#5eead4" font-size="10" text-anchor="middle">rigctld :4532 (b &lt;text&gt;)</text>
+
+          <rect x="12" y="126" width="168" height="44" rx="8" fill="#182230" stroke="#ff9157" stroke-width="1.5"/>
+          <text x="96" y="146" fill="#e2e8f0" font-size="12" font-weight="600" text-anchor="middle">RIG 面板 CW 键控</text>
+          <text x="96" y="162" fill="#fdba74" font-size="10" text-anchor="middle">宏 / 直键 / 700Hz 侧音</text>
+
+          <rect x="240" y="36" width="180" height="114" rx="10" fill="#111827" stroke="#ff9157" stroke-width="2"/>
+          <text x="330" y="64" fill="#ff9157" font-size="13" font-weight="700" text-anchor="middle">NRL 互联 (Rust + GPUI)</text>
+          <text x="330" y="88" fill="#e2e8f0" font-size="11" text-anchor="middle">Type 12 · ch=253 CW</text>
+          <text x="330" y="106" fill="#94a3b8" font-size="10" text-anchor="middle">0x01 文本 / 0x02 急停</text>
+          <text x="330" y="122" fill="#94a3b8" font-size="10" text-anchor="middle">0x04 定时缓冲 / 0x05 直键</text>
+          <text x="330" y="140" fill="#2dd4bf" font-size="10" text-anchor="middle">Goertzel 8kHz RX 译码</text>
+
+          <rect x="480" y="36" width="150" height="114" rx="10" fill="#111827" stroke="#22c55e" stroke-width="2"/>
+          <text x="555" y="64" fill="#4ade80" font-size="13" font-weight="700" text-anchor="middle">NRL-ESP32</text>
+          <text x="555" y="88" fill="#e2e8f0" font-size="11" text-anchor="middle">esp_timer 微秒键控</text>
+          <text x="555" y="108" fill="#94a3b8" font-size="10" text-anchor="middle">80ms 抖动缓冲</text>
+          <text x="555" y="126" fill="#94a3b8" font-size="10" text-anchor="middle">5s 直键看门狗</text>
+
+          <rect x="668" y="30" width="100" height="36" rx="6" fill="#1f2937" stroke="#f59e0b" stroke-width="1.5"/>
+          <text x="718" y="47" fill="#fcd34d" font-size="11" font-weight="600" text-anchor="middle">IO42 · CW KEY</text>
+          <text x="718" y="60" fill="#94a3b8" font-size="9" text-anchor="middle">高有效 (默认)</text>
+
+          <rect x="668" y="76" width="100" height="36" rx="6" fill="#1f2937" stroke="#38bdf8" stroke-width="1.5"/>
+          <text x="718" y="93" fill="#7dd3fc" font-size="11" font-weight="600" text-anchor="middle">IO2 · CW LED</text>
+          <text x="718" y="106" fill="#94a3b8" font-size="9" text-anchor="middle">低电平亮 (同步)</text>
+
+          <rect x="668" y="122" width="100" height="36" rx="6" fill="#1f2937" stroke="#ef4444" stroke-width="1.5"/>
+          <text x="718" y="139" fill="#fca5a5" font-size="11" font-weight="600" text-anchor="middle">IO39 · PTT1</text>
+          <text x="718" y="152" fill="#94a3b8" font-size="9" text-anchor="middle">自动 PTT 联动</text>
+
+          <line x1="180" y1="40" x2="236" y2="66" stroke="#ff9157" stroke-width="1.5" marker-end="url(#arrCw)"/>
+          <line x1="180" y1="94" x2="236" y2="94" stroke="#ff9157" stroke-width="1.5" marker-end="url(#arrCw)"/>
+          <line x1="180" y1="148" x2="236" y2="122" stroke="#ff9157" stroke-width="1.5" marker-end="url(#arrCw)"/>
+          <line x1="420" y1="93" x2="476" y2="93" stroke="#ff9157" stroke-width="2" marker-end="url(#arrCw)"/>
+          <line x1="630" y1="62" x2="664" y2="48" stroke="#f59e0b" stroke-width="1.5" marker-end="url(#arrCw)"/>
+          <line x1="630" y1="93" x2="664" y2="94" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arrCw)"/>
+          <line x1="630" y1="124" x2="664" y2="140" stroke="#ef4444" stroke-width="1.5" marker-end="url(#arrCw)"/>
+        </svg>
+        <figcaption>图 · NRL Type 12 ch=253 远程硬件 CW、WinKeyer (:4534) 与 2900W 默认引脚同步示意图</figcaption>
+      </figure>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>板卡 / 信号</th><th><code>bh4tdv_2900w</code> 默认</th><th>极性</th><th>通用板卡配置说明</th></tr></thead>
+          <tbody>
+            <tr><td><code>CW KEY</code></td><td><strong><code>IO42</code></strong></td><td>高电平有效</td><td>Web <code>/serial</code> → <code>/api/serial_ctrl</code> 可改任意未冲突 GPIO</td></tr>
+            <tr><td><code>CW LED</code></td><td><strong><code>IO2</code></strong></td><td>低电平点亮</td><td>与 <code>CW KEY</code> 硬件电平实时同步，可单独禁用（<code>-1</code>）</td></tr>
+            <tr><td><code>PTT1</code></td><td><code>IO39</code></td><td>板卡默认</td><td>语音 / <code>RTS</code> / CW 自动 PTT 联动</td></tr>
+            <tr><td><code>PTT2</code></td><td><code>IO38</code></td><td><strong>保持空闲</strong></td><td>默认不占用；仅显式开启 <code>ptt2_as_cw=1</code> 时复用</td></tr>
+            <tr><td><code>DTR / RTS</code></td><td>可配置功能</td><td>可配</td><td><code>2900W</code> 默认 <code>DTR=CW KEY</code>、<code>RTS=PTT</code>，兼容常规 USB/CAT 习惯</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <ul>
+        <li><strong>三种发射入口</strong>：① RIG 面板（WPM <code>-/+</code>、宏 <code>CQ / 呼号 / 5NN TU / 73 / BK / ?</code>、按住即发的 <code>直键 KEY</code>、<code>急停</code>）；② Hamlib <code>rigctld (:4532)</code> 的 <code>b &lt;text&gt;</code> / <code>\stop_morse</code>；③ <strong>K1EL WinKeyer TCP (<code>127.0.0.1:4534</code>)</strong> 直连 N1MM+ / Log4OM / Win-Test / DXLog。</li>
+        <li><strong>本地侧音与 RX 自动译码</strong>：桌面端拍发时播放 700 Hz 升余弦包络无爆音侧音；开启 <strong>「RX 译码」</strong> 后，内置 <strong>Goertzel 8 kHz</strong> 单音检测器实时将 NRL 下行 CW 音频译为文本并估算对端 <code>~WPM</code>。</li>
+      </ul>
     </section>
 
     <!-- ==================== CH 10 ==================== -->

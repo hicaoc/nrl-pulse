@@ -54,17 +54,6 @@ impl SpectrumStyle {
             SpectrumStyle::Waterfall3D => if zh { "3D瀑布" } else { "3D" },
         }
     }
-
-    pub fn next(self) -> Self {
-        match self {
-            SpectrumStyle::Bars => SpectrumStyle::Mirror,
-            SpectrumStyle::Mirror => SpectrumStyle::Led,
-            SpectrumStyle::Led => SpectrumStyle::Curve,
-            SpectrumStyle::Curve => SpectrumStyle::Waterfall,
-            SpectrumStyle::Waterfall => SpectrumStyle::Waterfall3D,
-            SpectrumStyle::Waterfall3D => SpectrumStyle::Bars,
-        }
-    }
 }
 
 pub struct SpectrumSmoother {
@@ -899,6 +888,7 @@ pub struct AppState {
     pub remote_tcp_targets: Vec<nrl_core::models::RemoteTcpTarget>,
     pub rotator: nrl_core::models::RotatorSnapshot,
     pub subch_proxy: nrl_core::models::SubChProxySnapshot,
+    pub cw: nrl_core::models::CwKeyerSnapshot,
     pub last_switch_reply: String,
     pub nrl_rx_peak: f32,
     pub nrl_tx_peak: f32,
@@ -1105,6 +1095,18 @@ impl AppState {
                 bind_addr: config.tcp_map.bind_addr.clone(),
                 local_port: config.tcp_map.local_port,
                 sub_channel: config.tcp_map.sub_channel,
+                ..Default::default()
+            },
+            cw: nrl_core::models::CwKeyerSnapshot {
+                wpm: config.cw.wpm,
+                lead_ms: config.cw.lead_ms,
+                hang_ms: config.cw.hang_ms,
+                auto_ptt: config.cw.auto_ptt,
+                sidetone_enabled: config.cw.sidetone_enabled,
+                sidetone_hz: config.cw.sidetone_hz,
+                rx_decode_enabled: config.cw.rx_decode_enabled,
+                winkeyer_bind: config.cw.winkeyer_bind.clone(),
+                winkeyer_port: config.cw.winkeyer_port,
                 ..Default::default()
             },
             last_switch_reply: String::new(),
@@ -1742,10 +1744,6 @@ impl AppState {
         }
     }
 
-    pub fn cycle_spectrum_style(&mut self, cx: &mut Context<Self>) {
-        self.set_spectrum_style(self.spectrum_style.next(), cx);
-    }
-
     pub fn open_spectrum_popup(&mut self, mode: AppMode, cx: &mut Context<Self>) {
         self.spectrum_popup_request = Some(mode);
         cx.notify();
@@ -2192,6 +2190,12 @@ impl AppState {
                 if let Ok(st) = serde_json::from_value::<nrl_core::models::RotatorSnapshot>(payload)
                 {
                     self.rotator = st;
+                }
+            }
+            "runtime://cw-state" => {
+                if let Ok(snap) = serde_json::from_value::<nrl_core::models::CwKeyerSnapshot>(payload)
+                {
+                    self.cw = snap;
                 }
             }
             "runtime://switch-reply" => {
@@ -3129,20 +3133,6 @@ impl AppState {
         .detach();
     }
 
-    pub fn cycle_bridge(&mut self, cx: &mut Context<Self>) {
-        let rt = self.rt.clone();
-        let runtime = self.runtime.clone();
-        cx.spawn(async move |this, cx| {
-            if let Ok(snap) = rt.spawn(async move { runtime.cycle_bridge_mode().await }).await {
-                let _ = this.update(cx, |s, cx| {
-                    s.nrl_snapshot = snap;
-                    cx.notify();
-                });
-            }
-        })
-        .detach();
-    }
-
     pub fn set_tx_proto(&mut self, proto: &'static str, enabled: bool, cx: &mut Context<Self>) {
         self.ptt_optimistic_tx = Some(enabled);
         self.local_ptt_active = enabled;
@@ -3167,12 +3157,6 @@ impl AppState {
             }
         })
         .detach();
-    }
-
-    pub fn toggle_tx_for_active_mode(&mut self, cx: &mut Context<Self>) {
-        let proto = self.active_proto_str();
-        let currently_tx = self.is_mode_tx(self.active_mode);
-        self.set_tx_proto(proto, !currently_tx, cx);
     }
 
     pub fn send_nrl_text(&mut self, text: String, cx: &mut Context<Self>) {
@@ -4875,13 +4859,6 @@ impl AppState {
         .detach();
     }
 
-    pub fn set_proxy_subchannel(&mut self, ch: u8, cx: &mut Context<Self>) {
-        self.config.tcp_map.sub_channel = ch.clamp(1, 249);
-        self.subch_proxy.sub_channel = self.config.tcp_map.sub_channel;
-        let _ = nrl_core::config::save(&self.handle, &self.config);
-        cx.notify();
-    }
-
     pub fn toggle_subch_proxy(&mut self, cx: &mut Context<Self>) {
         let rt = self.rt.clone();
         let runtime = self.runtime.clone();
@@ -4924,6 +4901,239 @@ impl AppState {
                     }
                     Ok(Err(e)) => {
                         s.subch_proxy.last_error = e.clone();
+                        s.set_toast(e, true, cx);
+                    }
+                    Err(e) => s.set_toast(e.to_string(), true, cx),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn cw_send_macro(&mut self, template: &str, cx: &mut Context<Self>) {
+        let base_call = parse_nrl_callsign_ssid(&self.config.callsign).0;
+        let call = if base_call.trim().is_empty() {
+            self.config.callsign.trim().to_ascii_uppercase()
+        } else {
+            base_call.trim().to_ascii_uppercase()
+        };
+        let text = template.replace("{CALL}", &call);
+        self.cw_send_text(text, cx);
+    }
+
+    pub fn cw_send_text(&mut self, text: String, cx: &mut Context<Self>) {
+        let trimmed = text.trim().to_string();
+        if trimmed.is_empty() {
+            return;
+        }
+        let rt = self.rt.clone();
+        let runtime = self.runtime.clone();
+        cx.spawn(async move |this, cx| {
+            let res = rt
+                .spawn(async move { runtime.cw_send_text(trimmed, None).await })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                if let Ok(Err(e)) = res {
+                    s.cw.last_error = e.clone();
+                    s.set_toast(e, true, cx);
+                } else if let Err(e) = res {
+                    s.set_toast(e.to_string(), true, cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn cw_abort(&mut self, cx: &mut Context<Self>) {
+        let rt = self.rt.clone();
+        let runtime = self.runtime.clone();
+        cx.spawn(async move |this, cx| {
+            let res = rt.spawn(async move { runtime.cw_abort().await }).await;
+            let _ = this.update(cx, |s, cx| {
+                if let Ok(Err(e)) = res {
+                    s.cw.last_error = e.clone();
+                    s.set_toast(e, true, cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn cw_direct_key(&mut self, key_down: bool, cx: &mut Context<Self>) {
+        let rt = self.rt.clone();
+        let runtime = self.runtime.clone();
+        self.cw.sending = key_down;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let res = rt
+                .spawn(async move { runtime.cw_direct_key(key_down).await })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                if let Ok(Err(e)) = res {
+                    s.cw.last_error = e.clone();
+                    s.set_toast(e, true, cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn cw_set_wpm(&mut self, delta: i8, cx: &mut Context<Self>) {
+        let next = (self.cw.wpm as i16 + delta as i16).clamp(5, 45) as u8;
+        self.cw.wpm = next;
+        let lead = self.cw.lead_ms;
+        let hang = self.cw.hang_ms;
+        let auto_ptt = self.cw.auto_ptt;
+        let sidetone = self.cw.sidetone_enabled;
+        let rt = self.rt.clone();
+        let runtime = self.runtime.clone();
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let res = rt
+                .spawn(async move {
+                    runtime
+                        .cw_set_config(next, lead, hang, auto_ptt, sidetone)
+                        .await
+                })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                if let Ok(Err(e)) = res {
+                    s.cw.last_error = e;
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn cw_toggle_auto_ptt(&mut self, cx: &mut Context<Self>) {
+        let next = !self.cw.auto_ptt;
+        self.cw.auto_ptt = next;
+        let wpm = self.cw.wpm;
+        let lead = self.cw.lead_ms;
+        let hang = self.cw.hang_ms;
+        let sidetone = self.cw.sidetone_enabled;
+        let rt = self.rt.clone();
+        let runtime = self.runtime.clone();
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let res = rt
+                .spawn(async move { runtime.cw_set_config(wpm, lead, hang, next, sidetone).await })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                if let Ok(Err(e)) = res {
+                    s.cw.last_error = e;
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn cw_toggle_sidetone(&mut self, cx: &mut Context<Self>) {
+        let next = !self.cw.sidetone_enabled;
+        self.cw.sidetone_enabled = next;
+        let wpm = self.cw.wpm;
+        let lead = self.cw.lead_ms;
+        let hang = self.cw.hang_ms;
+        let auto_ptt = self.cw.auto_ptt;
+        let rt = self.rt.clone();
+        let runtime = self.runtime.clone();
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let res = rt
+                .spawn(async move { runtime.cw_set_config(wpm, lead, hang, auto_ptt, next).await })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                if let Ok(Err(e)) = res {
+                    s.cw.last_error = e;
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn cw_toggle_rx_decode(&mut self, cx: &mut Context<Self>) {
+        let next = !self.cw.rx_decode_enabled;
+        self.cw.rx_decode_enabled = next;
+        let rt = self.rt.clone();
+        let runtime = self.runtime.clone();
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let _ = rt
+                .spawn(async move { runtime.cw_set_rx_decode(next).await })
+                .await;
+            let _ = this.update(cx, |_s, cx| cx.notify());
+        })
+        .detach();
+    }
+
+    pub fn cw_clear_rx_text(&mut self, cx: &mut Context<Self>) {
+        self.cw.rx_text.clear();
+        let rt = self.rt.clone();
+        let runtime = self.runtime.clone();
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let _ = rt
+                .spawn(async move { runtime.cw_clear_rx_text().await })
+                .await;
+            let _ = this.update(cx, |_s, cx| cx.notify());
+        })
+        .detach();
+    }
+
+    pub fn toggle_winkeyer(&mut self, cx: &mut Context<Self>) {
+        let rt = self.rt.clone();
+        let runtime = self.runtime.clone();
+        if self.cw.winkeyer_running {
+            cx.spawn(async move |this, cx| {
+                let res = rt.spawn(async move { runtime.stop_winkeyer().await }).await;
+                let _ = this.update(cx, |s, cx| {
+                    if let Ok(snap) = res {
+                        s.cw = snap;
+                    }
+                    let msg = if s.zh() {
+                        "WinKeyer 服务已停止"
+                    } else {
+                        "WinKeyer server stopped"
+                    };
+                    s.set_toast(msg.to_string(), false, cx);
+                    cx.notify();
+                });
+            })
+            .detach();
+            return;
+        }
+        let bind = self.config.cw.winkeyer_bind.clone();
+        let port = self.config.cw.winkeyer_port;
+        cx.spawn(async move |this, cx| {
+            let res = rt
+                .spawn(async move { runtime.start_winkeyer(bind, port).await })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                match res {
+                    Ok(Ok(snap)) => {
+                        let msg = if s.zh() {
+                            format!(
+                                "WinKeyer 已启动：{}:{} (N1MM+ / Log4OM)",
+                                snap.winkeyer_bind, snap.winkeyer_port
+                            )
+                        } else {
+                            format!(
+                                "WinKeyer started: {}:{}",
+                                snap.winkeyer_bind, snap.winkeyer_port
+                            )
+                        };
+                        s.cw = snap;
+                        s.set_toast(msg, false, cx);
+                    }
+                    Ok(Err(e)) => {
+                        s.cw.last_error = e.clone();
                         s.set_toast(e, true, cx);
                     }
                     Err(e) => s.set_toast(e.to_string(), true, cx),

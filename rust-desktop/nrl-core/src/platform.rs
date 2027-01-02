@@ -1241,32 +1241,6 @@ async fn get_data<T: DeserializeOwned>(
     Ok(envelope.data)
 }
 
-async fn post_items<T: DeserializeOwned>(
-    client: &Client,
-    api_base: &str,
-    path: &str,
-    token: Option<&str>,
-    body: &Value,
-) -> Result<T, String> {
-    let value: Value = post_json_exact(client, api_base, path, token, body).await?;
-    let code = value
-        .get("code")
-        .and_then(Value::as_i64)
-        .unwrap_or_default();
-    if code != 20000 {
-        return Err(format!("api returned code {}", code));
-    }
-    if let Some(data) = value.get("data") {
-        if let Ok(items) = serde_json::from_value::<ItemsData<T>>(data.clone()) {
-            return Ok(items.items);
-        }
-        if let Ok(list) = serde_json::from_value::<T>(data.clone()) {
-            return Ok(list);
-        }
-    }
-    Err(format!("unexpected items response: {value}"))
-}
-
 fn decode_platform_servers(body: &str) -> Result<Vec<PlatformServer>, String> {
     if let Ok(list) = serde_json::from_str::<Vec<PlatformServer>>(body) {
         return Ok(list);
