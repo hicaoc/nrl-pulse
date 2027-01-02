@@ -7,3 +7,5 @@ src-tauri/target
 
 release-test
 .DS_Store
+rust-desktop/target
+release-store

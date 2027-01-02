@@ -1,6 +1,6 @@
 [package]
 name = "nrl-pulse"
-version = "0.2.17"
+version = "0.3.0"
 description = "Modern cross-platform NRL desktop client"
 authors = ["Codex"]
 edition = "2021"

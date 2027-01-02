@@ -19,7 +19,7 @@
     "targets": ["app"],
     "macOS": {
       "entitlements": "entitlements.mas.plist",
-      "bundleVersion": "22"
+      "bundleVersion": "23"
     }
   }
 }
