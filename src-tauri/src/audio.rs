@@ -19,11 +19,12 @@ const VOICE_FRAME_SAMPLES: usize = 160;
 // 回放 ring buffer 最多缓存 500ms 的输入样本，超出丢弃以防积压延迟
 const MAX_RING_SAMPLES: usize = TARGET_SAMPLE_RATE as usize / 2;
 
-/// 接收通道标识：NRL / FMO 各自一条独立输出流，混音交给操作系统
+/// 接收通道标识：NRL / FMO / DMR 各自一条独立输出流，混音交给操作系统
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum RxChannel {
     Nrl,
     Fmo,
+    Dmr,
 }
 
 /// 单通道播放状态：独立 ring + jitter 起播 + 独立静音开关
@@ -298,19 +299,22 @@ impl CaptureProcessor {
 pub struct AudioEngine {
     inner: Arc<Mutex<AudioInner>>,
     transmitting: Arc<AtomicBool>,
-    /// NRL 播放开关（NRL 静音按钮）；FMO 静音由接收侧 rx_play 门控
+    /// NRL 播放开关（NRL 静音按钮）；FMO/DMR 静音由接收侧各自门控
     monitoring_nrl: Arc<AtomicBool>,
     monitoring_fmo: Arc<AtomicBool>,
+    monitoring_dmr: Arc<AtomicBool>,
     capture_rx: Arc<Mutex<Option<UnboundedReceiver<Vec<i16>>>>>,
 }
 
 struct AudioInner {
     input_stream: Option<Stream>,
-    /// NRL / FMO 各自一条输出流，混音交给操作系统
+    /// NRL / FMO / DMR 各自一条输出流，混音交给操作系统
     output_stream_nrl: Option<Stream>,
     output_stream_fmo: Option<Stream>,
+    output_stream_dmr: Option<Stream>,
     playback_nrl: Arc<Mutex<PlaybackState>>,
     playback_fmo: Arc<Mutex<PlaybackState>>,
+    playback_dmr: Arc<Mutex<PlaybackState>>,
     #[cfg(any(target_os = "windows", target_os = "macos"))]
     aec_capture: Option<AecCapture>,
 }
@@ -324,6 +328,7 @@ impl AudioEngine {
         let transmitting = Arc::new(AtomicBool::new(false));
         let monitoring_nrl = Arc::new(AtomicBool::new(true));
         let monitoring_fmo = Arc::new(AtomicBool::new(true));
+        let monitoring_dmr = Arc::new(AtomicBool::new(true));
         let (capture_tx, capture_rx) = unbounded_channel();
 
         let dummy_nrl = Arc::new(Mutex::new(
@@ -334,6 +339,10 @@ impl AudioEngine {
             PlaybackState::new(TARGET_SAMPLE_RATE, monitoring_fmo.clone())
                 .expect("8kHz passthrough playback state"),
         ));
+        let dummy_dmr = Arc::new(Mutex::new(
+            PlaybackState::new(TARGET_SAMPLE_RATE, monitoring_dmr.clone())
+                .expect("8kHz passthrough playback state"),
+        ));
 
         let _ = capture_tx;
 
@@ -342,14 +351,17 @@ impl AudioEngine {
                 input_stream: None,
                 output_stream_nrl: None,
                 output_stream_fmo: None,
+                output_stream_dmr: None,
                 playback_nrl: dummy_nrl,
                 playback_fmo: dummy_fmo,
+                playback_dmr: dummy_dmr,
                 #[cfg(any(target_os = "windows", target_os = "macos"))]
                 aec_capture: None,
             })),
             transmitting,
             monitoring_nrl,
             monitoring_fmo,
+            monitoring_dmr,
             capture_rx: Arc::new(Mutex::new(Some(capture_rx))),
         }
     }
@@ -395,7 +407,7 @@ impl AudioEngine {
         let output_rate = output_supported.sample_rate().0;
         let output_resampling = output_rate != TARGET_SAMPLE_RATE;
 
-        // NRL / FMO 各自一条输出流（同一设备），混音交给操作系统
+        // NRL / FMO / DMR 各自一条输出流（同一设备），混音交给操作系统
         let playback_nrl = Arc::new(Mutex::new(PlaybackState::new(
             output_rate,
             self.monitoring_nrl.clone(),
@@ -403,6 +415,10 @@ impl AudioEngine {
         let playback_fmo = Arc::new(Mutex::new(PlaybackState::new(
             output_rate,
             self.monitoring_fmo.clone(),
+        )?));
+        let playback_dmr = Arc::new(Mutex::new(PlaybackState::new(
+            output_rate,
+            self.monitoring_dmr.clone(),
         )?));
 
         let output_stream_nrl =
@@ -415,6 +431,11 @@ impl AudioEngine {
         output_stream_fmo
             .play()
             .map_err(|err| format!("start fmo output stream failed: {err}"))?;
+        let output_stream_dmr =
+            build_output_stream(&output_device, &output_supported, playback_dmr.clone())?;
+        output_stream_dmr
+            .play()
+            .map_err(|err| format!("start dmr output stream failed: {err}"))?;
 
         let mut input_name = "Unavailable".to_string();
         let mut input_rate = TARGET_SAMPLE_RATE;
@@ -520,8 +541,10 @@ impl AudioEngine {
             .map_err(|_| "audio state poisoned".to_string())?;
         inner.playback_nrl = playback_nrl;
         inner.playback_fmo = playback_fmo;
+        inner.playback_dmr = playback_dmr;
         inner.output_stream_nrl = Some(output_stream_nrl);
         inner.output_stream_fmo = Some(output_stream_fmo);
+        inner.output_stream_dmr = Some(output_stream_dmr);
         inner.input_stream = input_stream;
         #[cfg(any(target_os = "windows", target_os = "macos"))]
         {
@@ -552,11 +575,12 @@ impl AudioEngine {
             inner.input_stream = None;
             inner.output_stream_nrl = None;
             inner.output_stream_fmo = None;
+            inner.output_stream_dmr = None;
             #[cfg(any(target_os = "windows", target_os = "macos"))]
             {
                 inner.aec_capture = None;
             }
-            for playback in [&inner.playback_nrl, &inner.playback_fmo] {
+            for playback in [&inner.playback_nrl, &inner.playback_fmo, &inner.playback_dmr] {
                 if let Ok(mut pb) = playback.lock() {
                     pb.ring.clear();
                     pb.out_buf.clear();
@@ -583,6 +607,7 @@ impl AudioEngine {
             let playback = match channel {
                 RxChannel::Nrl => &inner.playback_nrl,
                 RxChannel::Fmo => &inner.playback_fmo,
+                RxChannel::Dmr => &inner.playback_dmr,
             };
             if let Ok(mut pb) = playback.lock() {
                 pb.enqueue(pcm);

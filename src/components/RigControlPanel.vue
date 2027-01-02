@@ -9,7 +9,6 @@ import {
   formatHexByte,
   RigMeterMath,
   type RigBandPreset,
-  type RigBrand,
   type RigOption,
   type RigPttPolicy,
   type RigSliderKind,
@@ -59,8 +58,15 @@ let freqDragPrevX = 0;
 let freqDragAccum = 0;
 let freqDragMoved = false;
 const keypadInput = ref("");
-const pttLocked = ref(false);
-const brandFilter = ref<RigBrand | "ALL">("ALL");
+const modelDropdownExpanded = ref(false);
+const RIG_PTT_HOLD_THRESHOLD_MS = 400;
+const optimisticTx = ref(false);
+const optimisticStop = ref(false);
+let optimisticTxTimer: ReturnType<typeof setTimeout> | null = null;
+let optimisticStopTimer: ReturnType<typeof setTimeout> | null = null;
+let pttDownAtMs = 0;
+let pttStartedFromIdle = false;
+let pttPointerId: number | null = null;
 
 const draftCivHex = ref(formatHexByte(rig.config.civAddress));
 const draftCtrlHex = ref(formatHexByte(rig.config.controllerAddress));
@@ -85,11 +91,30 @@ watch(
 
 const isPrivateRoom = computed(() => props.currentGroupId >= 1 && props.currentGroupId <= 3);
 const needsPrivateRoom = computed(() => !rig.config.demoMode && rig.state.transport === "NRL_COM" && !isPrivateRoom.value);
-const effectiveTx = computed(() => (rig.config.demoMode ? rig.state.isTransmitting : props.isTransmitting));
-const filteredProfiles = computed(() =>
-  RIG_PROFILES.filter((p) => brandFilter.value === "ALL" || p.brand === brandFilter.value),
-);
+const realTx = computed(() => (rig.config.demoMode ? rig.state.isTransmitting : props.isTransmitting || rig.state.isTransmitting));
+const visualTx = computed(() => !optimisticStop.value && (realTx.value || optimisticTx.value));
 const activeProfile = computed(() => getRigProfileById(rig.config.selectedProfileId));
+
+function clearOptimisticTimers() {
+  if (optimisticTxTimer !== null) {
+    clearTimeout(optimisticTxTimer);
+    optimisticTxTimer = null;
+  }
+  if (optimisticStopTimer !== null) {
+    clearTimeout(optimisticStopTimer);
+    optimisticStopTimer = null;
+  }
+}
+
+watch([realTx, () => rig.config.demoMode], () => {
+  clearOptimisticTimers();
+  optimisticTx.value = false;
+  optimisticStop.value = false;
+});
+
+watch(showConfigModal, () => {
+  modelDropdownExpanded.value = false;
+});
 
 const connLabel = computed(() => {
   switch (rig.state.connection) {
@@ -100,14 +125,19 @@ const connLabel = computed(() => {
   }
 });
 
-const pttModeHint = computed(() => {
-  if (rig.state.protocol === "YAESU_JSON_GATEWAY") {
-    return zh.value ? "NRL 语音 + 网关软 PTT" : "NRL Audio + Gateway PTT";
-  }
+const shortPttTag = computed(() => {
+  if (rig.config.demoMode) return zh.value ? "模拟PTT" : "Demo PTT";
+  if (rig.state.protocol === "YAESU_JSON_GATEWAY") return zh.value ? "网关PTT" : "GW PTT";
   if (rig.state.capabilities.supportsSoftPtt && rig.config.pttPolicy === "CIV_AND_NRL") {
-    return zh.value ? "NRL 语音 + CI-V 软 PTT (1C 00)" : "NRL Audio + CI-V PTT (1C 00)";
+    return zh.value ? "CI-V软PTT" : "CI-V PTT";
   }
-  return zh.value ? "NRL 语音（盒子硬件 PTT）" : "NRL Audio (HW PTT)";
+  return zh.value ? "硬件PTT" : "HW PTT";
+});
+
+const headerStatusText = computed(() => {
+  if (visualTx.value) return zh.value ? `发射中 · ${shortPttTag.value}` : `TX · ${shortPttTag.value}`;
+  if (props.activeSpeaker) return zh.value ? `来话 ${props.activeSpeaker}` : `RX ${props.activeSpeaker}`;
+  return `${connLabel.value} · ${shortPttTag.value}`;
 });
 
 const txMeters = computed(() =>
@@ -242,6 +272,7 @@ function onFreqPointerUp() {
 
 onBeforeUnmount(() => {
   flushFreqPreview();
+  clearOptimisticTimers();
 });
 
 function selectBand(band: RigBandPreset) {
@@ -390,28 +421,60 @@ function chooseSkin(skin: RigUiSkin) {
   showSkinModal.value = false;
 }
 
-function handlePttDown() {
-  if (pttLocked.value) return;
+function triggerPttStart() {
+  clearOptimisticTimers();
+  optimisticStop.value = false;
+  optimisticTx.value = true;
+  optimisticTxTimer = setTimeout(() => {
+    optimisticTx.value = false;
+    optimisticTxTimer = null;
+  }, 450);
   if (rig.config.demoMode) rig.dispatchCommand("softPtt", "true");
   else emit("ptt-down");
 }
 
-function handlePttUp() {
-  if (pttLocked.value) return;
+function triggerPttStop() {
+  clearOptimisticTimers();
+  optimisticTx.value = false;
+  optimisticStop.value = true;
+  optimisticStopTimer = setTimeout(() => {
+    optimisticStop.value = false;
+    optimisticStopTimer = null;
+  }, 450);
   if (rig.config.demoMode) rig.dispatchCommand("softPtt", "false");
   else emit("ptt-up");
 }
 
-function togglePttLock() {
-  pttLocked.value = !pttLocked.value;
-  const active = effectiveTx.value;
-  if (pttLocked.value && !active) {
-    if (rig.config.demoMode) rig.dispatchCommand("softPtt", "true");
-    else emit("ptt-down");
-  } else if (!pttLocked.value && active) {
-    if (rig.config.demoMode) rig.dispatchCommand("softPtt", "false");
-    else emit("ptt-up");
+function onPttPointerDown(event: PointerEvent) {
+  if (event.button !== 0 && event.pointerType === "mouse") return;
+  if (visualTx.value) {
+    pttStartedFromIdle = false;
+    pttPointerId = null;
+    triggerPttStop();
+    return;
   }
+  pttStartedFromIdle = true;
+  pttDownAtMs = performance.now();
+  pttPointerId = event.pointerId;
+  (event.currentTarget as HTMLElement | null)?.setPointerCapture?.(event.pointerId);
+  triggerPttStart();
+}
+
+function onPttPointerUp(event: PointerEvent) {
+  if (!pttStartedFromIdle || (pttPointerId !== null && event.pointerId !== pttPointerId)) return;
+  const elapsed = performance.now() - pttDownAtMs;
+  pttStartedFromIdle = false;
+  pttPointerId = null;
+  if (elapsed >= RIG_PTT_HOLD_THRESHOLD_MS) {
+    triggerPttStop();
+  }
+}
+
+function onPttPointerCancel(event: PointerEvent) {
+  if (!pttStartedFromIdle || (pttPointerId !== null && event.pointerId !== pttPointerId)) return;
+  pttStartedFromIdle = false;
+  pttPointerId = null;
+  triggerPttStop();
 }
 
 function fmtLogTime(ms: number): string {
@@ -428,12 +491,11 @@ function fmtLogTime(ms: number): string {
       :current-group-id="currentGroupId"
       :current-group-name="currentGroupName"
       :nrl-connected="nrlConnected"
-      :is-transmitting="effectiveTx"
+      :is-transmitting="visualTx"
       :active-speaker="activeSpeaker"
       :needs-private-room="needsPrivateRoom"
       :show-serial-console="showSerialConsole"
       :raw-input="rawInput"
-      :ptt-locked="pttLocked"
       @close="emit('close')"
       @switch-group="(id) => emit('switch-group', id)"
       @open-config="showConfigModal = true"
@@ -443,9 +505,8 @@ function fmtLogTime(ms: number): string {
       @toggle-console="showSerialConsole = !showSerialConsole"
       @update:raw-input="(v) => rawInput = v"
       @send-raw="sendRaw"
-      @toggle-lock="togglePttLock"
-      @ptt-down="handlePttDown"
-      @ptt-up="handlePttUp"
+      @ptt-down="triggerPttStart"
+      @ptt-up="triggerPttStop"
     />
 
     <template v-else>
@@ -473,7 +534,7 @@ function fmtLogTime(ms: number): string {
 
     <!-- 顶部电台信息与工具栏 -->
     <header class="card rig-header">
-      <div class="rig-title-group" @click="showConfigModal = true">
+      <div class="rig-title-group">
         <div class="rig-brand-badge">RIG</div>
         <div>
           <div class="rig-title-row">
@@ -483,10 +544,13 @@ function fmtLogTime(ms: number): string {
             </span>
           </div>
           <div class="rig-status-row">
-            <span class="rig-dot" :data-state="rig.state.connection"></span>
-            <span>
-              {{ connLabel }} ·
-              {{ rig.state.protocol === "ICOM_CIV" ? `CI-V ${rig.config.baudRate} bps` : "JSON Gateway" }}
+            <span class="rig-dot" :data-state="visualTx ? 'TX' : activeSpeaker ? 'RX' : rig.state.connection"></span>
+            <span class="rig-txrx-pill" :class="{ tx: visualTx, rx: !visualTx && !!activeSpeaker }">
+              {{ visualTx ? "TX" : "RX" }}
+            </span>
+            <span v-if="rig.config.demoMode" class="rig-demo-pill">DEMO</span>
+            <span class="rig-status-text" :class="{ tx: visualTx, rx: !visualTx && !!activeSpeaker }">
+              {{ headerStatusText }}
             </span>
           </div>
         </div>
@@ -793,27 +857,18 @@ function fmtLogTime(ms: number): string {
       </div>
     </div>
 
-    <!-- 底部 NRL 语音 PTT 联动栏 -->
+    <!-- 底部 NRL 语音混合 PTT 控制栏 -->
     <footer class="card rig-ptt-bar">
-      <div class="rig-ptt-info">
-        <strong :class="{ tx: effectiveTx, rx: !effectiveTx && !!activeSpeaker }">
-          {{ effectiveTx ? (zh ? "正在发射 (TX)" : "Transmitting (TX)") : activeSpeaker ? `${zh ? "来话" : "RX"}: ${activeSpeaker}` : (zh ? "待机守候 (RX)" : "Standby (RX)") }}
-        </strong>
-        <span>{{ rig.config.demoMode ? (zh ? "离线演示模拟发射" : "Offline Demo TX Simulation") : pttModeHint }}</span>
-      </div>
       <button
+        type="button"
         class="rig-ptt-btn"
-        :class="{ 'is-tx': effectiveTx }"
-        @mousedown.prevent="handlePttDown"
-        @mouseup.prevent="handlePttUp"
-        @mouseleave="handlePttUp"
-        @touchstart.prevent="handlePttDown"
-        @touchend.prevent="handlePttUp"
+        :class="{ 'is-tx': visualTx }"
+        @pointerdown.prevent="onPttPointerDown"
+        @pointerup.prevent="onPttPointerUp"
+        @pointercancel="onPttPointerCancel"
+        @contextmenu.prevent
       >
-        {{ pttLocked && effectiveTx ? (zh ? "锁定发射中" : "TX Locked") : effectiveTx ? (zh ? "松开结束发射" : "Release to Stop") : (zh ? "按住发射 PTT" : "Hold to Transmit (PTT)") }}
-      </button>
-      <button class="ghost-btn compact-ghost" :class="{ 'status-connected': pttLocked }" @click="togglePttLock">
-        {{ pttLocked ? (zh ? "解锁" : "Unlock") : (zh ? "锁定" : "Lock") }}
+        {{ visualTx ? (zh ? "正在发射 · 轻按结束" : "Transmitting · Tap to Stop") : (zh ? "按住发射 / 轻按锁定" : "Hold to TX / Tap to Lock") }}
       </button>
     </footer>
     </template>
@@ -889,32 +944,51 @@ function fmtLogTime(ms: number): string {
       </div>
     </div>
 
-    <!-- 机型与 CI-V 参数弹窗 -->
+    <!-- 电台设置弹窗 -->
     <div v-if="showConfigModal" class="rig-modal-mask" @click.self="showConfigModal = false">
       <div class="card rig-modal rig-modal-wide">
         <div class="rig-card-head">
-          <strong>{{ zh ? "选择电台机型与串口参数" : "Select Rig Model & CI-V Settings" }}</strong>
+          <strong>{{ zh ? "电台设置" : "Rig Settings" }}</strong>
           <button class="ghost-btn compact-ghost" @click="showConfigModal = false">×</button>
         </div>
-        <div class="rig-chips">
-          <button class="rig-chip" :class="{ active: brandFilter === 'ALL' }" @click="brandFilter = 'ALL'">{{ zh ? "全部" : "All" }}</button>
-          <button class="rig-chip" :class="{ active: brandFilter === 'ICOM' }" @click="brandFilter = 'ICOM'">Icom (CI-V)</button>
-          <button class="rig-chip" :class="{ active: brandFilter === 'YAESU' }" @click="brandFilter = 'YAESU'">Yaesu (JSON)</button>
-        </div>
-        <div class="rig-profile-list">
+        <div class="rig-model-picker">
+          <span class="rig-sublabel">{{ zh ? "电台型号" : "Rig Model" }}</span>
           <button
-            v-for="p in filteredProfiles"
-            :key="p.id"
-            class="rig-profile-item"
-            :class="{ active: p.id === rig.config.selectedProfileId }"
-            @click="rig.selectProfile(p.id)"
+            type="button"
+            class="rig-dropdown-trigger"
+            :class="{ expanded: modelDropdownExpanded }"
+            @click="modelDropdownExpanded = !modelDropdownExpanded"
           >
-            <div>
-              <strong>{{ p.brandName }} {{ p.modelName }}</strong>
-              <small>{{ p.subtitle }}</small>
+            <div class="rig-dropdown-info">
+              <strong>{{ activeProfile.brandName }} {{ activeProfile.modelName }}</strong>
+              <small>{{ activeProfile.subtitle }}</small>
             </div>
-            <span v-if="p.protocol === 'ICOM_CIV'" class="rig-addr-pill">0x{{ formatHexByte(p.defaultCivAddress) }}</span>
+            <div class="rig-dropdown-meta">
+              <span v-if="activeProfile.protocol === 'ICOM_CIV'" class="rig-addr-pill">
+                0x{{ formatHexByte(activeProfile.defaultCivAddress) }}
+              </span>
+              <span class="rig-dropdown-chevron">{{ modelDropdownExpanded ? "▴" : "▾" }}</span>
+            </div>
           </button>
+          <div v-if="modelDropdownExpanded" class="rig-dropdown-menu">
+            <button
+              v-for="p in RIG_PROFILES"
+              :key="p.id"
+              type="button"
+              class="rig-profile-item"
+              :class="{ active: p.id === rig.config.selectedProfileId }"
+              @click="rig.selectProfile(p.id); modelDropdownExpanded = false"
+            >
+              <div>
+                <strong>{{ p.brandName }} {{ p.modelName }}</strong>
+                <small>{{ p.subtitle }}</small>
+              </div>
+              <div class="rig-dropdown-meta">
+                <span v-if="p.protocol === 'ICOM_CIV'" class="rig-addr-pill">0x{{ formatHexByte(p.defaultCivAddress) }}</span>
+                <span v-if="p.id === rig.config.selectedProfileId" class="rig-check-mark">✓</span>
+              </div>
+            </button>
+          </div>
         </div>
 
         <template v-if="activeProfile.protocol === 'ICOM_CIV'">
@@ -1017,7 +1091,6 @@ function fmtLogTime(ms: number): string {
   display: flex;
   align-items: center;
   gap: 12px;
-  cursor: pointer;
 }
 
 .rig-brand-badge {
@@ -1056,10 +1129,27 @@ function fmtLogTime(ms: number): string {
   height: 8px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.35);
+  flex-shrink: 0;
 }
-.rig-dot[data-state="CONNECTED"] { background: var(--success); }
+.rig-dot[data-state="CONNECTED"], .rig-dot[data-state="RX"] { background: var(--success); }
 .rig-dot[data-state="CONNECTING"] { background: var(--warn); }
-.rig-dot[data-state="ERROR"] { background: #ff6b6b; }
+.rig-dot[data-state="ERROR"], .rig-dot[data-state="TX"] { background: #ff453a; }
+
+.rig-txrx-pill, .rig-demo-pill {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 0 5px;
+  border-radius: 4px;
+  line-height: 1.5;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-dim);
+}
+.rig-txrx-pill.tx { background: rgba(255, 69, 58, 0.22); color: #ff6b6b; }
+.rig-txrx-pill.rx { background: rgba(92, 230, 169, 0.2); color: var(--success); }
+.rig-demo-pill { background: rgba(56, 189, 248, 0.18); color: #38bdf8; }
+.rig-status-text.tx { color: #ff7b7b; font-weight: 600; }
+.rig-status-text.rx { color: var(--success); font-weight: 600; }
 
 .rig-header-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
@@ -1248,16 +1338,11 @@ function fmtLogTime(ms: number): string {
 .rig-ptt-bar {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
+  padding: 10px 14px;
 }
-.rig-ptt-info { display: flex; flex-direction: column; min-width: 170px; font-size: 12px; }
-.rig-ptt-info strong.tx { color: #ff7b7b; }
-.rig-ptt-info strong.rx { color: var(--success); }
-.rig-ptt-info span { color: var(--text-dim); font-size: 11px; }
 .rig-ptt-btn {
-  flex: 1;
-  height: 44px;
+  width: 100%;
+  height: 46px;
   border-radius: 12px;
   border: none;
   background: linear-gradient(135deg, #2b7fff, #5bc0ff);
@@ -1265,8 +1350,15 @@ function fmtLogTime(ms: number): string {
   font-weight: 700;
   font-size: 14px;
   cursor: pointer;
+  user-select: none;
+  touch-action: none;
+  transition: transform 90ms ease, box-shadow 90ms ease;
 }
-.rig-ptt-btn.is-tx { background: linear-gradient(135deg, #e03e3e, #ff6b6b); }
+.rig-ptt-btn.is-tx {
+  background: linear-gradient(135deg, #e03e3e, #ff6b6b);
+  transform: scale(0.985);
+  box-shadow: 0 0 18px rgba(255, 69, 58, 0.35);
+}
 
 .rig-modal-mask {
   position: fixed;
@@ -1290,6 +1382,38 @@ function fmtLogTime(ms: number): string {
 }
 .rig-modal-wide { width: min(560px, 100%); }
 .rig-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.rig-model-picker { display: flex; flex-direction: column; gap: 6px; }
+.rig-dropdown-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--panel-border);
+  color: #f7f2e8;
+  cursor: pointer;
+}
+.rig-dropdown-trigger.expanded { border-color: var(--cool); background: rgba(91, 192, 255, 0.1); }
+.rig-dropdown-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rig-dropdown-info small { color: var(--text-dim); font-size: 11px; }
+.rig-dropdown-meta { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.rig-dropdown-chevron { color: var(--text-dim); font-size: 13px; }
+.rig-dropdown-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 10px;
+  background: rgba(5, 10, 18, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.rig-check-mark { color: var(--cool); font-weight: 800; font-size: 14px; }
 .rig-profile-list, .rig-fav-list { display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow-y: auto; }
 .rig-profile-item, .rig-fav-item {
   display: flex;

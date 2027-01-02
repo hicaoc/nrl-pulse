@@ -23,7 +23,6 @@ const props = defineProps<{
   needsPrivateRoom: boolean;
   showSerialConsole: boolean;
   rawInput: string;
-  pttLocked: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -36,7 +35,6 @@ const emit = defineEmits<{
   (e: "toggle-console"): void;
   (e: "update:rawInput", value: string): void;
   (e: "send-raw"): void;
-  (e: "toggle-lock"): void;
   (e: "ptt-down"): void;
   (e: "ptt-up"): void;
 }>();
@@ -71,8 +69,45 @@ let lastSentAtMs = 0;
 let wheelFlushTimer: ReturnType<typeof setTimeout> | null = null;
 let activePot: { kind: RigSliderKind; startY: number; basePct: number } | null = null;
 
+const RIG_PTT_HOLD_THRESHOLD_MS = 400;
+let pttDownAtMs = 0;
+let pttStartedFromIdle = false;
+let pttPointerId: number | null = null;
+
 const currentStep = computed(() => VFO_STEPS[Math.max(0, Math.min(VFO_STEPS.length - 1, stepIndex.value))]);
-const isTx = computed(() => (rig.config.demoMode ? rig.state.isTransmitting : props.isTransmitting || rig.state.isTransmitting));
+const isTx = computed(() => props.isTransmitting);
+
+function onPttPointerDown(event: PointerEvent) {
+  if (event.button !== 0 && event.pointerType === "mouse") return;
+  if (isTx.value) {
+    pttStartedFromIdle = false;
+    pttPointerId = null;
+    emit("ptt-up");
+    return;
+  }
+  pttStartedFromIdle = true;
+  pttDownAtMs = performance.now();
+  pttPointerId = event.pointerId;
+  (event.currentTarget as HTMLElement | null)?.setPointerCapture?.(event.pointerId);
+  emit("ptt-down");
+}
+
+function onPttPointerUp(event: PointerEvent) {
+  if (!pttStartedFromIdle || (pttPointerId !== null && event.pointerId !== pttPointerId)) return;
+  const elapsed = performance.now() - pttDownAtMs;
+  pttStartedFromIdle = false;
+  pttPointerId = null;
+  if (elapsed >= RIG_PTT_HOLD_THRESHOLD_MS) {
+    emit("ptt-up");
+  }
+}
+
+function onPttPointerCancel(event: PointerEvent) {
+  if (!pttStartedFromIdle || (pttPointerId !== null && event.pointerId !== pttPointerId)) return;
+  pttStartedFromIdle = false;
+  pttPointerId = null;
+  emit("ptt-up");
+}
 
 const sProgress = computed(() => {
   if (rig.state.protocol === "YAESU_JSON_GATEWAY") {
@@ -96,13 +131,19 @@ const visibleToggles = computed(() =>
   rig.state.capabilities.toggles.filter((t) => t !== "DATA" && t !== "SPLIT"),
 );
 
-const pttModeHint = computed(() => {
-  if (rig.config.demoMode) return zh.value ? "离线演示模拟发射" : "Offline Demo TX Simulation";
-  if (rig.state.protocol === "YAESU_JSON_GATEWAY") return zh.value ? "NRL 语音 + 网关软 PTT" : "NRL Audio + Gateway PTT";
+const shortPttTag = computed(() => {
+  if (rig.config.demoMode) return zh.value ? "模拟PTT" : "Demo PTT";
+  if (rig.state.protocol === "YAESU_JSON_GATEWAY") return zh.value ? "网关PTT" : "GW PTT";
   if (rig.state.capabilities.supportsSoftPtt && rig.config.pttPolicy === "CIV_AND_NRL") {
-    return zh.value ? "NRL 语音 + CI-V 软 PTT (1C 00)" : "NRL Audio + CI-V PTT (1C 00)";
+    return zh.value ? "CI-V软PTT" : "CI-V PTT";
   }
-  return zh.value ? "NRL 语音（盒子硬件 PTT）" : "NRL Audio (HW PTT)";
+  return zh.value ? "硬件PTT" : "HW PTT";
+});
+
+const headerStatusText = computed(() => {
+  if (isTx.value) return zh.value ? `发射中 · ${shortPttTag.value}` : `TX · ${shortPttTag.value}`;
+  if (props.activeSpeaker) return zh.value ? `来话 ${props.activeSpeaker}` : `RX ${props.activeSpeaker}`;
+  return shortPttTag.value;
 });
 
 const linkLedColor = computed(() => {
@@ -604,7 +645,7 @@ onBeforeUnmount(() => {
 
     <!-- 紧凑前面板顶部铭牌与快捷栏 -->
     <header class="fp-header">
-      <div class="fp-nameplate" @click="emit('open-config')">
+      <div class="fp-nameplate">
         <div class="fp-brand-row">
           <span class="fp-brand">{{ rig.state.brandName.toUpperCase() }}</span>
           <strong class="fp-model">{{ rig.state.modelName }}</strong>
@@ -612,9 +653,12 @@ onBeforeUnmount(() => {
         </div>
         <div class="fp-leds">
           <span class="fp-led"><i :style="{ background: linkLedColor, opacity: rig.state.connection === 'DETACHED' ? 0.35 : 1 }"></i>LINK</span>
-          <span class="fp-led"><i :style="{ background: '#ff453a', opacity: isTx ? 1 : 0.25 }"></i>{{ isTx ? "TX" : "RX" }}</span>
+          <span class="fp-led">
+            <i :style="{ background: isTx ? '#ff453a' : activeSpeaker ? '#32e67a' : '#475060', opacity: isTx || activeSpeaker ? 1 : 0.45 }"></i>
+            {{ isTx ? "TX" : "RX" }}
+          </span>
           <span v-if="rig.config.demoMode" class="fp-led"><i style="background: #38bdf8"></i>DEMO</span>
-          <span class="fp-led-sep">{{ rig.state.protocol === "ICOM_CIV" ? `CI-V ${rig.config.baudRate}` : "JSON GW" }}</span>
+          <span class="fp-led-sep" :class="{ tx: isTx, rx: !isTx && !!activeSpeaker }">{{ headerStatusText }}</span>
         </div>
       </div>
 
@@ -903,27 +947,18 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <!-- 底部金属 PTT 底座 -->
+    <!-- 底部金属混合 PTT 底座 -->
     <footer class="fp-ptt-dock">
-      <div class="fp-ptt-meta">
-        <strong :class="{ tx: isTx, rx: !isTx && !!activeSpeaker }">
-          {{ isTx ? (zh ? "正在发射 (TX)" : "TRANSMITTING") : activeSpeaker ? `${zh ? "来话" : "RX"}: ${activeSpeaker}` : (zh ? "待机守候 (RX)" : "STANDBY (RX)") }}
-        </strong>
-        <span>{{ pttModeHint }}</span>
-      </div>
       <button
+        type="button"
         class="fp-ptt-btn"
         :class="{ tx: isTx }"
-        @mousedown.prevent="emit('ptt-down')"
-        @mouseup.prevent="emit('ptt-up')"
-        @mouseleave="emit('ptt-up')"
-        @touchstart.prevent="emit('ptt-down')"
-        @touchend.prevent="emit('ptt-up')"
+        @pointerdown.prevent="onPttPointerDown"
+        @pointerup.prevent="onPttPointerUp"
+        @pointercancel="onPttPointerCancel"
+        @contextmenu.prevent
       >
-        {{ pttLocked && isTx ? (zh ? "锁定发射中" : "TX LOCKED") : isTx ? (zh ? "松开结束发射" : "RELEASE TO STOP") : (zh ? "按住发射 PTT" : "HOLD TO TRANSMIT (PTT)") }}
-      </button>
-      <button class="fp-btn" :class="{ active: pttLocked, red: pttLocked }" @click="emit('toggle-lock')">
-        {{ pttLocked ? (zh ? "解锁" : "UNLOCK") : (zh ? "锁定" : "LOCK") }}
+        {{ isTx ? (zh ? "TX ON AIR · 轻按结束" : "TX ON AIR · TAP TO STOP") : (zh ? "TRANSMIT · 按住 / 轻按" : "TRANSMIT · HOLD / TAP") }}
       </button>
     </footer>
   </section>
@@ -966,7 +1001,7 @@ onBeforeUnmount(() => {
   background: linear-gradient(180deg, #262b34 0%, #15181e 100%);
   border: 1px solid #3e4654;
 }
-.fp-nameplate { cursor: pointer; display: flex; flex-direction: column; gap: 1px; }
+.fp-nameplate { display: flex; flex-direction: column; gap: 1px; }
 .fp-brand-row { display: flex; align-items: center; gap: 6px; }
 .fp-brand { font-family: ui-monospace, monospace; font-size: 10px; letter-spacing: 0.12em; color: #ffbc1a; font-weight: 800; }
 .fp-model { font-size: 13.5px; color: #fff; font-weight: 800; font-family: ui-monospace, monospace; }
@@ -974,7 +1009,9 @@ onBeforeUnmount(() => {
 .fp-leds { display: flex; align-items: center; gap: 8px; font-family: ui-monospace, monospace; font-size: 8.5px; color: #6b7688; }
 .fp-led { display: flex; align-items: center; gap: 3px; font-weight: 700; color: #aab4c4; }
 .fp-led i { width: 5px; height: 5px; border-radius: 999px; display: inline-block; }
-.fp-led-sep { color: #6b7688; }
+.fp-led-sep { color: #8b95a5; }
+.fp-led-sep.tx { color: #ff453a; font-weight: 700; }
+.fp-led-sep.rx { color: #32e67a; font-weight: 700; }
 .fp-tools { display: flex; flex-wrap: wrap; gap: 4px; }
 
 .fp-btn {
@@ -1285,19 +1322,14 @@ onBeforeUnmount(() => {
 .fp-ptt-dock {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
+  padding: 10px 12px;
   border-radius: 12px;
   background: linear-gradient(180deg, #252b34 0%, #14171d 100%);
   border: 1px solid #3e4654;
 }
-.fp-ptt-meta { display: flex; flex-direction: column; min-width: 180px; font-size: 12px; }
-.fp-ptt-meta strong.tx { color: #ff453a; }
-.fp-ptt-meta strong.rx { color: #32e67a; }
-.fp-ptt-meta span { font-size: 10px; color: #8b95a5; }
 .fp-ptt-btn {
-  flex: 1;
-  height: 44px;
+  width: 100%;
+  height: 46px;
   border-radius: 10px;
   border: 1px solid rgba(56, 189, 248, 0.5);
   background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%);
@@ -1307,10 +1339,14 @@ onBeforeUnmount(() => {
   font-weight: 800;
   letter-spacing: 0.06em;
   cursor: pointer;
+  user-select: none;
+  touch-action: none;
+  transition: transform 90ms ease, box-shadow 90ms ease;
 }
 .fp-ptt-btn.tx {
   border-color: rgba(255, 69, 58, 0.8);
   background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
+  transform: scale(0.985);
   box-shadow: 0 0 16px rgba(255, 69, 58, 0.35);
 }
 </style>

@@ -11,6 +11,7 @@ use tokio::sync::{Mutex, RwLock};
 
 use crate::audio::{AudioEngine, RxChannel};
 use crate::config::{RuntimeConfig, SerialTunnelConfig};
+use crate::dmr::DmrState;
 use crate::fmo::state::FmoState;
 use crate::models::{
     AtState, ChatMessageEvent, DeviceSettings, PresenceItem, RealtimeAudioState, RuntimeBootstrap,
@@ -148,6 +149,8 @@ pub struct RuntimeState {
     app: Arc<RwLock<Option<AppHandle>>>,
     /// FMO 运行时状态（NRL 与 FMO 协议共存）
     fmo: Arc<RwLock<Option<Arc<FmoState>>>>,
+    /// DMR 运行时状态（NRL / FMO / DMR 三协议共存）
+    dmr: Arc<RwLock<Option<Arc<DmrState>>>>,
     /// NRL type=8 Opus 发射编码器
     nrl_opus_tx: Arc<std::sync::Mutex<Option<NrlOpusEncoder>>>,
     /// NRL type=8 Opus 接收解码器
@@ -189,10 +192,11 @@ struct RuntimeData {
     nrl_connected: bool,
     /// 本轮 NRL UDP 连接开始时间。首次心跳还未返回时也据此判定超时。
     nrl_connect_started_at: Option<Instant>,
-    /// 接收录音会话按协议分槽：NRL/FMO 同时来语音时互不顶会话，
+    /// 接收录音会话按协议分槽：NRL/FMO/DMR 同时来语音时互不顶会话，
     /// 避免交替产生大量 0 秒语音消息
     voice_session_nrl: Option<VoiceSession>,
     voice_session_fmo: Option<VoiceSession>,
+    voice_session_dmr: Option<VoiceSession>,
     outgoing_voice_data: Vec<i16>,
     outgoing_voice_start: Option<Instant>,
     last_heartbeat_at: Option<Instant>,
@@ -245,6 +249,7 @@ impl RuntimeState {
             audio: AudioEngine::new(),
             app: Arc::new(RwLock::new(None)),
             fmo: Arc::new(RwLock::new(None)),
+            dmr: Arc::new(RwLock::new(None)),
             nrl_opus_tx: Arc::new(std::sync::Mutex::new(None)),
             nrl_opus_rx: Arc::new(std::sync::Mutex::new(None)),
             capture_task_running: Arc::new(AtomicBool::new(false)),
@@ -448,6 +453,59 @@ impl RuntimeState {
 
     pub async fn fmo_state(&self) -> Option<Arc<FmoState>> {
         self.fmo.read().await.clone()
+    }
+
+    pub async fn dmr_state(&self) -> Option<Arc<DmrState>> {
+        self.dmr.read().await.clone()
+    }
+
+    pub async fn attach_dmr(&self, dmr: Arc<DmrState>) {
+        if let Some(app) = self.app.read().await.clone() {
+            dmr.set_app(app).await;
+        }
+        let (dmr_pcm_tx, mut dmr_pcm_rx) =
+            tokio::sync::mpsc::unbounded_channel::<(u8, u32, u32, String, Vec<i16>)>();
+        {
+            let runtime = self.clone();
+            tauri::async_runtime::spawn(async move {
+                while let Some((slot, _src_id, tg_id, speaker, samples)) = dmr_pcm_rx.recv().await {
+                    let analysis = analyze_pcm_frame(&samples);
+                    let sample_count = samples.len();
+                    runtime
+                        .note_dmr_voice_frame(
+                            format!("{speaker}·TS{slot}·TG{tg_id}"),
+                            sample_count,
+                            analysis.level,
+                            &analysis.spectrum,
+                            &samples,
+                        )
+                        .await;
+                    if let Some(app) = runtime.app.read().await.clone() {
+                        let _ = app.emit(
+                            "dmr://audio-state",
+                            serde_json::json!({
+                                "slot": slot,
+                                "rxLevel": analysis.level,
+                                "rxSpectrum": analysis.spectrum.to_vec(),
+                                "txLevel": 0.0,
+                                "txSpectrum": vec![0.0_f32; SPECTRUM_BANDS],
+                            }),
+                        );
+                    }
+                }
+            });
+        }
+        let runtime = self.clone();
+        *dmr.on_rx_pcm.lock().unwrap() = Some(Box::new(
+            move |slot, src_id, tg_id, speaker, samples, play_audio| {
+                if play_audio {
+                    runtime.enqueue_received_pcm(&samples, RxChannel::Dmr);
+                }
+                let _ = dmr_pcm_tx.send((slot, src_id, tg_id, speaker, samples));
+            },
+        ));
+        let mut guard = self.dmr.write().await;
+        *guard = Some(dmr);
     }
 
     pub async fn apply_fmo_mqtt_state(&self, state: &str, detail: &str) {
@@ -733,11 +791,15 @@ impl RuntimeState {
         self.set_transmit_proto(&proto, enabled).await
     }
 
-    /// 按指定协议发射（NRL/FMO 各自独立 PTT）。
+    /// 按指定协议发射（NRL/FMO/DMR 各自独立 PTT）。
     pub async fn set_transmit_proto(&self, protocol: &str, enabled: bool) -> SessionSnapshot {
         let _transition = self.tx_transition.lock().await;
         let mut guard = self.inner.write().await;
-        let protocol = if protocol == "fmo" { "fmo" } else { "nrl" };
+        let protocol = match protocol {
+            "fmo" => "fmo",
+            "dmr" => "dmr",
+            _ => "nrl",
+        };
         if guard.snapshot.is_transmitting {
             // 已有一路发射时，不允许另一路 PTT 抢占协议；也忽略来自
             // 另一协议/窗口的迟到松开事件，避免误停当前发射。
@@ -753,11 +815,34 @@ impl RuntimeState {
         }
         guard.snapshot.is_transmitting = enabled;
         let is_fmo = protocol == "fmo";
+        let is_dmr = protocol == "dmr";
         self.audio.set_transmitting(enabled);
 
         let detail = if enabled {
             guard.outgoing_voice_data.clear();
             guard.outgoing_voice_start = Some(Instant::now());
+            if is_dmr {
+                drop(guard);
+                self.ensure_audio_running().await;
+                if let Some(dmr) = self.dmr_state().await {
+                    if let Err(err) = dmr.start_tx().await {
+                        let mut guard = self.inner.write().await;
+                        guard.snapshot.is_transmitting = false;
+                        self.audio.set_transmitting(false);
+                        guard.push_event("DMR 发射失败", &err, "warn");
+                        return self.snapshot_locked(&guard);
+                    }
+                } else {
+                    let mut guard = self.inner.write().await;
+                    guard.snapshot.is_transmitting = false;
+                    self.audio.set_transmitting(false);
+                    guard.push_event("DMR 发射失败", "DMR 未初始化", "warn");
+                    return self.snapshot_locked(&guard);
+                }
+                let mut guard = self.inner.write().await;
+                guard.push_event("发射切换", "DMR 发射链路进入发送状态（AMBE+2）", "accent");
+                return self.snapshot_locked(&guard);
+            }
             if is_fmo {
                 let mode = guard.config.fmo_voice_mode.clone();
                 drop(guard);
@@ -792,6 +877,31 @@ impl RuntimeState {
             let voice_data = guard.outgoing_voice_data.clone();
             guard.outgoing_voice_data.clear();
             guard.outgoing_voice_start = None;
+            if is_dmr {
+                drop(guard);
+                if let Some(dmr) = self.dmr_state().await {
+                    dmr.stop_tx().await;
+                }
+                if !voice_data.is_empty() && duration_ms > 100 {
+                    self.emit_outgoing_voice_message_with_data(voice_data, duration_ms, "DMR")
+                        .await;
+                }
+                if let Some(app) = self.app.read().await.clone() {
+                    let _ = app.emit(
+                        "dmr://audio-state",
+                        serde_json::json!({
+                            "slot": 0,
+                            "rxLevel": 0.0,
+                            "rxSpectrum": vec![0.0_f32; SPECTRUM_BANDS],
+                            "txLevel": 0.0,
+                            "txSpectrum": vec![0.0_f32; SPECTRUM_BANDS],
+                        }),
+                    );
+                }
+                let mut guard = self.inner.write().await;
+                guard.push_event("发射切换", "DMR 发射结束，返回监听模式", "accent");
+                return self.snapshot_locked(&guard);
+            }
             if is_fmo {
                 drop(guard);
                 if let Some(fmo) = self.fmo_state().await {
@@ -1220,6 +1330,20 @@ impl RuntimeState {
         .await
     }
 
+    pub async fn note_dmr_voice_frame(
+        &self,
+        callsign: String,
+        samples: usize,
+        level: f32,
+        spectrum: &[f32],
+        pcm_data: &[i16],
+    ) {
+        self.note_voice_frame_impl(
+            callsign, 0, samples, level, spectrum, pcm_data, false, "dmr",
+        )
+        .await
+    }
+
     async fn note_voice_frame_impl(
         &self,
         callsign: String,
@@ -1261,9 +1385,11 @@ impl RuntimeState {
                 guard.push_presence(&callsign, ssid, "远端节点", "speaking");
             }
 
-            // 按协议选槽：NRL/FMO 各自独立，同协议不同说话人才顶会话
+            // 按协议选槽：NRL/FMO/DMR 各自独立，同协议不同说话人才顶会话
             let slot = if protocol == "fmo" {
                 &mut guard.voice_session_fmo
+            } else if protocol == "dmr" {
+                &mut guard.voice_session_dmr
             } else {
                 &mut guard.voice_session_nrl
             };
@@ -1503,7 +1629,25 @@ impl RuntimeState {
                     let mut guard = runtime.inner.write().await;
                     guard.outgoing_voice_data.extend_from_slice(&frame);
                 }
-                if tx_proto == "fmo" {
+                if tx_proto == "dmr" {
+                    if is_transmitting {
+                        if let Some(dmr) = runtime.dmr_state().await {
+                            dmr.feed_pcm(&frame);
+                        }
+                        if let Some(app) = runtime.app.read().await.clone() {
+                            let _ = app.emit(
+                                "dmr://audio-state",
+                                serde_json::json!({
+                                    "slot": 0,
+                                    "rxLevel": 0.0,
+                                    "rxSpectrum": vec![0.0_f32; SPECTRUM_BANDS],
+                                    "txLevel": analysis.level,
+                                    "txSpectrum": analysis.spectrum.to_vec(),
+                                }),
+                            );
+                        }
+                    }
+                } else if tx_proto == "fmo" {
                     if is_transmitting {
                         if let Some(fmo) = runtime.fmo_state().await {
                             fmo.feed_pcm(&frame).await;
@@ -1643,19 +1787,16 @@ impl RuntimeState {
                 let emitted = Vec::new();
                 let session_info = {
                     let mut guard = runtime.inner.write().await;
-                    if guard.snapshot.connection == "disconnected" {
-                        break;
-                    }
-                    // NRL/FMO 两个槽各自检查超时（1s 无新帧视为发言结束）
+                    // NRL/FMO/DMR 三个槽各自检查超时（1s 无新帧视为发言结束）
                     let mut finished = Vec::new();
                     {
-                        // 解构出两个字段的可变引用（MutexGuard 不支持两次 DerefMut 借用它）
                         let RuntimeData {
                             voice_session_nrl,
                             voice_session_fmo,
+                            voice_session_dmr,
                             ..
                         } = &mut *guard;
-                        for slot in [voice_session_nrl, voice_session_fmo] {
+                        for slot in [voice_session_nrl, voice_session_fmo, voice_session_dmr] {
                             let Some(session) = slot.take() else {
                                 continue;
                             };
@@ -1670,7 +1811,7 @@ impl RuntimeState {
                             finished.push((session, elapsed));
                         }
                     }
-                    // 只有 NRL 会话结束时才清 NRL 的显示状态（FMO 有独立统计）
+                    // 只有 NRL 会话结束时才清 NRL 的显示状态（FMO/DMR 有独立统计）
                     if finished.iter().any(|(s, _)| s.protocol == "nrl") {
                         guard.snapshot.rx_level = 0.0;
                         guard.snapshot.rx_spectrum.fill(0.0);
@@ -1698,9 +1839,6 @@ impl RuntimeState {
                 }
                 runtime.emit_runtime_updates(emitted).await;
             }
-            runtime
-                .voice_watchdog_running
-                .store(false, Ordering::Relaxed);
         });
     }
 
@@ -1948,6 +2086,7 @@ impl RuntimeData {
             },
             voice_session_nrl: None,
             voice_session_fmo: None,
+            voice_session_dmr: None,
             outgoing_voice_data: vec![],
             outgoing_voice_start: None,
             last_heartbeat_at: None,
@@ -2012,6 +2151,15 @@ pub fn manage(app: &mut tauri::App) {
         .join("fmo");
     let fmo = Arc::new(FmoState::new(fmo_dir));
     tauri::async_runtime::block_on(state.attach_fmo(fmo));
+
+    // DMR 数据目录：app_config_dir/dmr
+    let dmr_dir = app
+        .path()
+        .app_config_dir()
+        .unwrap_or_else(|_| std::path::PathBuf::from("."))
+        .join("dmr");
+    let dmr = DmrState::new(dmr_dir);
+    tauri::async_runtime::block_on(state.attach_dmr(dmr));
 
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.set_title("NRL Pulse");

@@ -5,6 +5,7 @@ mod audio_aec_mac;
 #[cfg(target_os = "windows")]
 mod audio_aec_win;
 mod config;
+mod dmr;
 mod fmo;
 mod g711;
 mod machine_id;
@@ -867,6 +868,135 @@ async fn fmo_beacon_now(state: tauri::State<'_, RuntimeState>) -> Result<(), Str
     fmo.beacon.send(true).await
 }
 
+// ---------------------------------------------------------------- DMR commands
+
+#[tauri::command]
+async fn dmr_state_snapshot(
+    state: tauri::State<'_, RuntimeState>,
+) -> Result<dmr::DmrStateSnapshot, String> {
+    let Some(dmr) = state.dmr_state().await else {
+        return Err("DMR 未初始化".into());
+    };
+    Ok(dmr.snapshot())
+}
+
+#[tauri::command]
+async fn dmr_network_presets() -> Result<Vec<dmr::DmrNetworkPreset>, String> {
+    Ok(dmr::config::network_presets())
+}
+
+#[tauri::command]
+async fn dmr_save_config(
+    state: tauri::State<'_, RuntimeState>,
+    config: dmr::DmrConfig,
+) -> Result<dmr::DmrStateSnapshot, String> {
+    let Some(dmr) = state.dmr_state().await else {
+        return Err("DMR 未初始化".into());
+    };
+    dmr.save_config(config).await
+}
+
+#[tauri::command]
+async fn dmr_connect(
+    state: tauri::State<'_, RuntimeState>,
+) -> Result<dmr::DmrStateSnapshot, String> {
+    let Some(dmr) = state.dmr_state().await else {
+        return Err("DMR 未初始化".into());
+    };
+    state.ensure_audio_running().await;
+    dmr.connect().await
+}
+
+#[tauri::command]
+async fn dmr_disconnect(
+    state: tauri::State<'_, RuntimeState>,
+) -> Result<dmr::DmrStateSnapshot, String> {
+    let Some(dmr) = state.dmr_state().await else {
+        return Err("DMR 未初始化".into());
+    };
+    Ok(dmr.disconnect().await)
+}
+
+#[tauri::command]
+async fn dmr_select_slot(
+    state: tauri::State<'_, RuntimeState>,
+    slot: u8,
+) -> Result<dmr::DmrStateSnapshot, String> {
+    let Some(dmr) = state.dmr_state().await else {
+        return Err("DMR 未初始化".into());
+    };
+    Ok(dmr.select_slot(slot).await)
+}
+
+#[tauri::command]
+async fn dmr_set_talkgroup(
+    state: tauri::State<'_, RuntimeState>,
+    slot: u8,
+    tg_id: u32,
+    name: Option<String>,
+    save_to_favorites: Option<bool>,
+) -> Result<dmr::DmrStateSnapshot, String> {
+    let Some(dmr) = state.dmr_state().await else {
+        return Err("DMR 未初始化".into());
+    };
+    dmr.set_talkgroup(slot, tg_id, name.unwrap_or_default(), save_to_favorites.unwrap_or(false))
+        .await
+}
+
+#[tauri::command]
+async fn dmr_set_favorites(
+    state: tauri::State<'_, RuntimeState>,
+    favorites: Vec<dmr::DmrTalkgroup>,
+) -> Result<dmr::DmrStateSnapshot, String> {
+    let Some(dmr) = state.dmr_state().await else {
+        return Err("DMR 未初始化".into());
+    };
+    dmr.set_favorites(favorites).await
+}
+
+#[tauri::command]
+async fn dmr_set_dual_slot_monitor(
+    state: tauri::State<'_, RuntimeState>,
+    enabled: bool,
+) -> Result<dmr::DmrStateSnapshot, String> {
+    let Some(dmr) = state.dmr_state().await else {
+        return Err("DMR 未初始化".into());
+    };
+    Ok(dmr.set_dual_slot_monitor(enabled).await)
+}
+
+#[tauri::command]
+async fn dmr_set_rx_play(
+    state: tauri::State<'_, RuntimeState>,
+    enabled: bool,
+) -> Result<dmr::DmrStateSnapshot, String> {
+    let Some(dmr) = state.dmr_state().await else {
+        return Err("DMR 未初始化".into());
+    };
+    Ok(dmr.set_rx_play(enabled).await)
+}
+
+#[tauri::command]
+async fn dmr_update_radioid(
+    state: tauri::State<'_, RuntimeState>,
+) -> Result<dmr::DmrStateSnapshot, String> {
+    let Some(dmr) = state.dmr_state().await else {
+        return Err("DMR 未初始化".into());
+    };
+    dmr.update_radio_id().await
+}
+
+#[tauri::command]
+async fn dmr_lookup_id(
+    state: tauri::State<'_, RuntimeState>,
+    dmr_id: u32,
+) -> Result<Option<dmr::radioid::RadioIdRecord>, String> {
+    let Some(dmr) = state.dmr_state().await else {
+        return Err("DMR 未初始化".into());
+    };
+    Ok(dmr.lookup_id(dmr_id))
+}
+
 pub fn run() {
     #[allow(unused_mut)]
     let mut builder = tauri::Builder::default()
@@ -968,7 +1098,19 @@ pub fn run() {
             fmo_broadcast_eligible,
             fmo_beacon_config,
             fmo_beacon_set_config,
-            fmo_beacon_now
+            fmo_beacon_now,
+            dmr_state_snapshot,
+            dmr_network_presets,
+            dmr_save_config,
+            dmr_connect,
+            dmr_disconnect,
+            dmr_select_slot,
+            dmr_set_talkgroup,
+            dmr_set_favorites,
+            dmr_set_dual_slot_monitor,
+            dmr_set_rx_play,
+            dmr_update_radioid,
+            dmr_lookup_id
         ])
         .run(tauri::generate_context!())
         .expect("failed to run NRL Pulse");

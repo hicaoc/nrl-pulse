@@ -2904,11 +2904,12 @@ dependencies = [
 
 [[package]]
 name = "nrl-pulse"
-version = "0.2.16"
+version = "0.2.17"
 dependencies = [
  "audioadapter-buffers",
  "base64 0.22.1",
  "bytes",
+ "cc",
  "chrono",
  "ciborium",
  "coreaudio-sys",

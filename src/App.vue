@@ -5,7 +5,9 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, confirm as dialogConfirm, message as dialogMessage } from "@tauri-apps/plugin-dialog";
 import { platformFetchGroupDevices, platformRegister } from "@/lib/platform";
 import MonitorWindow from "@/components/MonitorWindow.vue";
+import DmrPanel from "@/components/DmrPanel.vue";
 import RigControlPanel from "@/components/RigControlPanel.vue";
+import { useDmrStore } from "@/stores/dmr";
 import { useFmoStore } from "@/stores/fmo";
 import { useRigStore } from "@/stores/rig";
 import {
@@ -69,8 +71,18 @@ const HOLD_THRESHOLD_MS = 320;
 const runtime = useRuntimeStore();
 const platform = usePlatformStore();
 const fmo = useFmoStore();
+const dmr = useDmrStore();
 const rig = useRigStore();
+const showDmrPanel = ref(false);
 const showRigPanel = ref(false);
+function toggleDmrPanel() {
+  showDmrPanel.value = !showDmrPanel.value;
+  if (showDmrPanel.value) showRigPanel.value = false;
+}
+function toggleRigPanel() {
+  showRigPanel.value = !showRigPanel.value;
+  if (showRigPanel.value) showDmrPanel.value = false;
+}
 const privateGroupsForRig = computed(() =>
   platform.groups
     .filter((g) => g.id >= 1 && g.id <= 3)
@@ -1626,6 +1638,12 @@ function handleGlobalKeydown(event: KeyboardEvent) {
     return;
   }
   event.preventDefault();
+  if (showDmrPanel.value) {
+    if (dmr.snapshot.connection === "connected") {
+      void runtime.setTransmitProto("dmr", true);
+    }
+    return;
+  }
   pressPtt();
 }
 
@@ -1634,6 +1652,10 @@ function handleGlobalKeyup(event: KeyboardEvent) {
     return;
   }
   event.preventDefault();
+  if (showDmrPanel.value) {
+    void runtime.setTransmitProto("dmr", false);
+    return;
+  }
   void releasePtt();
 }
 
@@ -2608,6 +2630,7 @@ onMounted(async () => {
   await onChatMessage((event) => {
     appendChatMessage(event);
   });
+  await dmr.init();
   await rig.initListeners();
   window.addEventListener("keydown", handleGlobalKeydown);
   window.addEventListener("keyup", handleGlobalKeyup);
@@ -2723,6 +2746,7 @@ onBeforeUnmount(() => {
   window.removeEventListener("resize", redrawRealtimeCanvases);
   waveformCanvases.clear();
   waveformHoverIndex.clear();
+  dmr.dispose();
   rig.disposeListeners();
 });
 
@@ -2923,9 +2947,17 @@ watch(
         </button>
         <button
           class="ghost-btn"
+          :class="{ 'status-connected': showDmrPanel || dmr.snapshot.connection === 'connected' }"
+          :title="language === 'zh' ? 'DMR 数字对讲 (Homebrew / BrandMeister / NRL-DMR)' : 'DMR Digital Voice (Homebrew / BrandMeister / NRL-DMR)'"
+          @click="toggleDmrPanel"
+        >
+          DMR
+        </button>
+        <button
+          class="ghost-btn"
           :class="{ 'status-connected': showRigPanel }"
           :title="language === 'zh' ? '远程电台控制 (Icom CI-V / Yaesu)' : 'Remote Rig Control (Icom CI-V / Yaesu)'"
-          @click="showRigPanel = !showRigPanel"
+          @click="toggleRigPanel"
         >
           {{ language === "zh" ? "电台" : "Rig" }}
         </button>
@@ -3006,8 +3038,8 @@ watch(
       </div>
     </header>
 
-    <!-- FMO 独立统计栏（与 NRL 顶栏同时显示，单独统计；打开电台控制面板时收起腾出空间） -->
-    <header v-if="!showRigPanel" class="topbar fmo-topbar">
+    <!-- FMO 独立统计栏（与 NRL 顶栏同时显示，单独统计；打开电台或 DMR 面板时收起腾出空间） -->
+    <header v-if="!showRigPanel && !showDmrPanel" class="topbar fmo-topbar">
       <div class="topbar-summary">
         <div class="summary-item summary-callsign">
           <span>FMO {{ t.localCallsign }}</span>
@@ -3094,8 +3126,18 @@ watch(
       </div>
     </transition>
 
+    <DmrPanel
+      v-if="showDmrPanel"
+      :language="language"
+      :is-transmitting="runtime.snapshot.isTransmitting && runtime.snapshot.txProtocol === 'dmr'"
+      :ptt-key-label="runtime.config.pttKey || 'Space'"
+      @close="showDmrPanel = false"
+      @ptt-down="() => runtime.setTransmitProto('dmr', true)"
+      @ptt-up="() => runtime.setTransmitProto('dmr', false)"
+    />
+
     <RigControlPanel
-      v-if="showRigPanel"
+      v-else-if="showRigPanel"
       :language="language"
       :current-group-id="platform.currentGroupId"
       :current-group-name="platform.currentGroup?.name ?? ''"

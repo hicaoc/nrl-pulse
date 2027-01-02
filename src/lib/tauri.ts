@@ -8,6 +8,12 @@ export function flog(...args: unknown[]): void {
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   ChatMessageEvent,
+  DmrAudioState,
+  DmrConfig,
+  DmrNetworkPreset,
+  DmrRadioIdRecord,
+  DmrStateSnapshot,
+  DmrTalkgroup,
   FmoBeaconConfig,
   FmoBroadcastConfig,
   FmoEvent,
@@ -51,7 +57,7 @@ export async function setTransmit(enabled: boolean): Promise<SessionSnapshot> {
   return invoke<SessionSnapshot>("set_transmit", { enabled });
 }
 
-export async function setTransmitProto(protocol: "nrl" | "fmo", enabled: boolean): Promise<SessionSnapshot> {
+export async function setTransmitProto(protocol: "nrl" | "fmo" | "dmr", enabled: boolean): Promise<SessionSnapshot> {
   return invoke<SessionSnapshot>("set_transmit_proto", { protocol, enabled });
 }
 
@@ -374,6 +380,78 @@ export async function onFmoAudioState(
   handler: (state: FmoAudioState) => void,
 ): Promise<UnlistenFn> {
   return listen<FmoAudioState>("fmo://audio-state", (event) => handler(event.payload));
+}
+
+// ---------------------------------------------------------------- DMR
+
+export async function dmrStateSnapshot(): Promise<DmrStateSnapshot> {
+  return invoke<DmrStateSnapshot>("dmr_state_snapshot");
+}
+
+export async function dmrNetworkPresets(): Promise<DmrNetworkPreset[]> {
+  return invoke<DmrNetworkPreset[]>("dmr_network_presets");
+}
+
+export async function dmrSaveConfig(config: DmrConfig): Promise<DmrStateSnapshot> {
+  return invoke<DmrStateSnapshot>("dmr_save_config", { config });
+}
+
+export async function dmrConnect(): Promise<DmrStateSnapshot> {
+  return invoke<DmrStateSnapshot>("dmr_connect");
+}
+
+export async function dmrDisconnect(): Promise<DmrStateSnapshot> {
+  return invoke<DmrStateSnapshot>("dmr_disconnect");
+}
+
+export async function dmrSelectSlot(slot: number): Promise<DmrStateSnapshot> {
+  return invoke<DmrStateSnapshot>("dmr_select_slot", { slot });
+}
+
+export async function dmrSetTalkgroup(
+  slot: number,
+  tgId: number,
+  name?: string,
+  saveToFavorites?: boolean,
+): Promise<DmrStateSnapshot> {
+  return invoke<DmrStateSnapshot>("dmr_set_talkgroup", {
+    slot,
+    tgId,
+    name: name ?? "",
+    saveToFavorites: saveToFavorites ?? false,
+  });
+}
+
+export async function dmrSetFavorites(favorites: DmrTalkgroup[]): Promise<DmrStateSnapshot> {
+  return invoke<DmrStateSnapshot>("dmr_set_favorites", { favorites });
+}
+
+export async function dmrSetDualSlotMonitor(enabled: boolean): Promise<DmrStateSnapshot> {
+  return invoke<DmrStateSnapshot>("dmr_set_dual_slot_monitor", { enabled });
+}
+
+export async function dmrSetRxPlay(enabled: boolean): Promise<DmrStateSnapshot> {
+  return invoke<DmrStateSnapshot>("dmr_set_rx_play", { enabled });
+}
+
+export async function dmrUpdateRadioId(): Promise<DmrStateSnapshot> {
+  return invoke<DmrStateSnapshot>("dmr_update_radioid");
+}
+
+export async function dmrLookupId(dmrId: number): Promise<DmrRadioIdRecord | null> {
+  return invoke<DmrRadioIdRecord | null>("dmr_lookup_id", { dmrId });
+}
+
+export async function onDmrSnapshot(
+  handler: (snapshot: DmrStateSnapshot) => void,
+): Promise<UnlistenFn> {
+  return listen<DmrStateSnapshot>("dmr://snapshot", (event) => handler(event.payload));
+}
+
+export async function onDmrAudioState(
+  handler: (state: DmrAudioState) => void,
+): Promise<UnlistenFn> {
+  return listen<DmrAudioState>("dmr://audio-state", (event) => handler(event.payload));
 }
 
 export interface UpdateInfo {

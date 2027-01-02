@@ -456,3 +456,98 @@ export interface FmoEvent {
     | "beacon_state";
   [key: string]: unknown;
 }
+
+// ---------------------------------------------------------------- DMR
+
+export interface DmrTalkgroup {
+  id: number;
+  name: string;
+}
+
+export interface DmrNetworkPreset {
+  id: string;
+  displayName: string;
+  defaultServer: string;
+  defaultPort: number;
+  hint: string;
+}
+
+export interface DmrConfig {
+  callsign: string;
+  dmrId: number;
+  password: string;
+  server: string;
+  port: number;
+  networkType: string;
+  colorCode: number;
+  slot: number;
+  slot1Talkgroup: number;
+  slot2Talkgroup: number;
+  slot1Name: string;
+  slot2Name: string;
+  dualSlotMonitor: boolean;
+  essid: number;
+  module: string;
+  bmOptions: string;
+  favoriteTalkgroups: DmrTalkgroup[];
+  rxPlay: boolean;
+  radioIdSourceUrl: string;
+}
+
+export interface DmrActiveCall {
+  slot: number;
+  talkgroupId: number;
+  talkgroupName: string;
+  sourceId: number;
+  speaker: string;
+  location: string;
+}
+
+export interface DmrCallRecord {
+  id: string;
+  time: string;
+  slot: number;
+  talkgroupId: number;
+  talkgroupName: string;
+  sourceId: number;
+  speaker: string;
+  direction: string;
+  durationMs: number;
+}
+
+export interface DmrLogEntry {
+  time: string;
+  level: string;
+  message: string;
+}
+
+export interface DmrRadioIdRecord {
+  dmrId: number;
+  callsign: string;
+  name: string;
+  location: string;
+}
+
+export interface DmrStateSnapshot {
+  config: DmrConfig;
+  computedEssid: number;
+  connection: string;
+  lastError: string | null;
+  rxFrames: number;
+  txFrames: number;
+  isTransmitting: boolean;
+  activeSlot1: DmrActiveCall | null;
+  activeSlot2: DmrActiveCall | null;
+  recentCalls: DmrCallRecord[];
+  logs: DmrLogEntry[];
+  radioIdCount: number;
+  radioIdUpdatedAtMs: number | null;
+}
+
+export interface DmrAudioState {
+  slot: number;
+  rxLevel: number;
+  rxSpectrum: number[];
+  txLevel: number;
+  txSpectrum: number[];
+}
