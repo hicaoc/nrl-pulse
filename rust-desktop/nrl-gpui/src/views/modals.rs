@@ -2647,20 +2647,47 @@ pub fn render_about_modal(
                         )
                         .child(
                             div()
-                                .id("about-done")
-                                .px(px(16.0))
-                                .py(px(6.0))
-                                .rounded(px(8.0))
-                                .cursor_pointer()
-                                .bg(p.nrl)
-                                .text_xs()
-                                .font_weight(FontWeight::BOLD)
-                                .text_color(rgb(if p.is_light { 0xffffff } else { 0x061019 }))
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.show_about_modal = false;
-                                    cx.notify();
-                                }))
-                                .child(if zh { "关闭" } else { "Close" }),
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .gap(px(8.0))
+                                .child(
+                                    div()
+                                        .id("about-open-manual")
+                                        .px(px(12.0))
+                                        .py(px(6.0))
+                                        .rounded(px(8.0))
+                                        .cursor_pointer()
+                                        .bg(p.elevated)
+                                        .border_1()
+                                        .border_color(p.fmo)
+                                        .text_xs()
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(p.fmo)
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.show_about_modal = false;
+                                            this.open_user_manual(cx);
+                                            cx.notify();
+                                        }))
+                                        .child(if zh { "使用手册 ↗" } else { "Manual ↗" }),
+                                )
+                                .child(
+                                    div()
+                                        .id("about-done")
+                                        .px(px(16.0))
+                                        .py(px(6.0))
+                                        .rounded(px(8.0))
+                                        .cursor_pointer()
+                                        .bg(p.nrl)
+                                        .text_xs()
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(rgb(if p.is_light { 0xffffff } else { 0x061019 }))
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.show_about_modal = false;
+                                            cx.notify();
+                                        }))
+                                        .child(if zh { "关闭" } else { "Close" }),
+                                ),
                         ),
                 ),
         )

@@ -1,4 +1,5 @@
 fn main() {
+    println!("cargo:rerun-if-changed=../../docs/manual.html");
     #[cfg(target_os = "windows")]
     {
         println!("cargo:rerun-if-changed=assets/app.rc");

@@ -794,6 +794,10 @@ impl Render for NrlPulseApp {
                 if ev.is_held || this.state.read(cx).any_modal_open() {
                     return;
                 }
+                if ev.keystroke.key.eq_ignore_ascii_case("f1") {
+                    this.state.update(cx, |s, cx| s.open_user_manual(cx));
+                    return;
+                }
                 let matched = this.key_matches_ptt(&ev.keystroke.key, this.state.read(cx));
                 if matched {
                     this.state.update(cx, |s, cx| {

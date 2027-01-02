@@ -5222,6 +5222,61 @@ impl AppState {
         }
     }
 
+    pub fn open_user_manual(&mut self, cx: &mut Context<Self>) {
+        const EMBEDDED_USER_MANUAL_HTML: &str = include_str!("../../../docs/manual.html");
+        let dir = self.handle.config_dir().join("docs");
+        let target_dir = if std::fs::create_dir_all(&dir).is_ok() {
+            dir
+        } else {
+            let fallback = std::env::temp_dir().join("nrl-pulse-docs");
+            let _ = std::fs::create_dir_all(&fallback);
+            fallback
+        };
+        let filename = format!("nrl-pulse-manual-v{}.html", env!("CARGO_PKG_VERSION"));
+        let dest = target_dir.join(filename);
+        if let Err(e) = std::fs::write(&dest, EMBEDDED_USER_MANUAL_HTML) {
+            let msg = if self.zh() {
+                format!("写入使用手册失败：{e}")
+            } else {
+                format!("Failed to write user manual: {e}")
+            };
+            self.set_toast(msg, true, cx);
+            return;
+        }
+        let path_str = dest.to_string_lossy().to_string();
+        #[cfg(target_os = "windows")]
+        let res = {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+            std::process::Command::new("cmd")
+                .args(["/C", "start", "", &path_str])
+                .creation_flags(CREATE_NO_WINDOW)
+                .spawn()
+        };
+        #[cfg(target_os = "macos")]
+        let res = std::process::Command::new("open").arg(&path_str).spawn();
+        #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+        let res = std::process::Command::new("xdg-open").arg(&path_str).spawn();
+        match res {
+            Ok(_) => {
+                let msg = if self.zh() {
+                    "已在浏览器中打开使用手册 (HTML)"
+                } else {
+                    "Opened user manual (HTML) in browser"
+                };
+                self.set_toast(msg.to_string(), false, cx);
+            }
+            Err(e) => {
+                let msg = if self.zh() {
+                    format!("无法打开使用手册：{e}")
+                } else {
+                    format!("Failed to open user manual: {e}")
+                };
+                self.set_toast(msg, true, cx);
+            }
+        }
+    }
+
     pub fn fmo_hamptt_login_and_install(
         &mut self,
         username: String,

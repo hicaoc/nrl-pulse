@@ -1,156 +1,187 @@
-# NRL Pulse
+<div align="center">
 
-业余无线电 / 应急通信桌面客户端。同时支持 **NRL2**（UDP / G.711、Opus）与 **FMO**（MQTT / APRS 服务器发现、SAS 证书认证、Opus / IMA ADPCM）两套协议，全双工语音调度。支持 Windows、macOS、Linux。
+<img src="src-tauri/icons/icon-128.png" width="96" height="96" alt="NRL Pulse Logo">
 
-![NRL Pulse](src-tauri/icons/icon-128.png)
+# NRL 互联（NRL Pulse）
 
----
+**业余无线电 / 应急通信跨平台多协议原生桌面客户端**
 
-## 功能
+同时支持 **NRL2** · **FMO-V4** · **DMR (Homebrew / AMBE+2)** · **RIG 电台远程控制** · **WALL 多模监控大屏** · **COM 串口透传**
 
-### 语音通信
+![Version](https://img.shields.io/badge/version-v0.3.0-ff9157)
+![Rust](https://img.shields.io/badge/Rust-GPUI%20Native-orange)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-5bc0ff)
+![Protocol](https://img.shields.io/badge/protocol-NRL21%20%7C%20FMO--V4%20%7C%20DMR-2dd4bf)
 
-- **双协议支持**：设置页可在 NRL / FMO 间切换
-  - **NRL**：UDP 传输，G.711 A-law（type 1）或 **Opus（type 8）** 语音编码
-    - NRL Opus 规格：16kHz / 单声道 / 20ms（320 样本）帧 / 32–40kbps VBR / OPUS_APPLICATION_VOIP / complexity 10
-  - **FMO**：MQTT 连接（`FMO/RAW` 语音），**Opus（SILK NB 8k）** 与 **IMA ADPCM** 双编码可选
-- **全双工**：接收与发射互不干扰，可同时收听对方语音
-- **PTT 发射**：短按切换发射状态，长按（320ms）持续发射，松开停止
-- **键盘热键**：可自定义 PTT 触发键（默认 Space）
-- **PTT 悬浮窗**：独立小窗口，始终置顶，方便单手操作
-- **独立静音按钮**：可单独静音接收语音（FMO 下可关闭解码回放）
-- **自动重采样**：优先使用设备原生 8000 Hz，不支持时自动重采样
+[中文](README.md) · [English](README.en.md) · **[📖 图文使用手册 (HTML)](docs/manual.html)** · [在线手册](https://hicaoc.github.io/nrl-pulse/manual.html) · [下载 Releases](../../releases)
 
-### FMO 模式
-
-- **APRS-IS 服务器发现**：连接 rotate.aprs2.net 实时解析 FMO-V4 STATION 广播，自动维护服务器表
-- **证书导入**：上传 `cert_user.json` / `cert_int.json` / `cert_root.json` / `cert_devicekey.json`，即设当前身份（证书需要使用备份工具从 FMO 上备份）
-- **自动获取证书**：绑定本机 48 位派生 ID（硬件 UUID/machine-id/MachineGuid 经 SHA-256 派生，MAC 形态；macOS 因系统隐私限制无法读取真实 MAC），在 `hamptt.com` 已登记的前提下，一键从证书服务器拉取并激活身份
-- **SAS 认证**：基于 Ed25519 / CBOR 证书指纹自动构建 MQTT 凭据
-- **服务器列表 / 收藏**：按在线人数排序，☆ 收藏后一键切换
-
-### 实时状态
-
-- 当前发言台站呼号实时显示
-- 接收 / 发射电平表、频谱可视化（28 频段）
-- 网络质量指标：延迟、抖动、丢包率、队列帧数、上下行码率
-- 连接状态：连接中 / 已连接 / 重连恢复中 / 离线
-
-### 调度消息
-
-- 收发文本调度消息，支持 Ctrl+Enter 快捷发送
-- 消息历史记录（最近 40 条）
-
-### 在线设备
-
-- 显示当前群组在线台站列表
-- 支持多群组切换
-
-### 设备与配置
-
-- 自动检测默认音频输入 / 输出设备
-- 可调抖动缓冲（Jitter Buffer）
-- AGC / 降噪 / AEC（回声消除，Windows WASAPI / macOS AUVoiceIO）状态显示
-- 本地配置持久化（协议、服务器、端口、呼号、SSID、音量、PTT 键、语音编码、串口、录音路径）
-
-### 平台账号
-
-- 平台账号登录 / 退出
-- HAM ID 长期 Token 登录
-- 自动恢复上次登录会话
-- 服务器列表拉取与切换
-
-### 语音互转（桥接）
-
-- NRL 与 FMO 之间双向语音桥接
-- 模式循环：关闭 → FMO→NRL → NRL→FMO → 双向
-- 实时显示桥接转发方向与发射状态
-
-### 串口透传
-
-- 物理串口 ↔ NRL/FMO 语音链路数据桥接
-- 可配置波特率、数据位、校验、停止位、流控
-- 运行状态与 RX/TX 字节数实时显示
-
-### 本地录音
-
-- 一键开关语音录音
-- 录音文件保存至用户指定目录
-
-### 房间监听
-
-- 独立监听窗口（顶部工具栏「监听」按钮）
-- 通过 WebSocket 查看当前 NRL 服务器上的全部可见房间
-- 选择性收听房间语音混音（G.711 A-law，8kHz）
-- 已登录用户可直接「加入」目标房间，主窗口群组自动同步
-- 更多细节见 [docs/room-monitor.md](docs/room-monitor.md)
-
-### FMO 进阶
-
-- **QSO 呼叫**：基于 APRS 信令发起单台站语音呼叫，支持来电弹窗 / 自动接听、通联记录
-- **服务器广播**：将自己的 FMO 服务器信息通过 APRS STATION 广播到网络
-- **个人信标（BEACON）**：周期性发送 APRS 信标，可配置呼号 SSID、电台、天线、频率、自定义消息等
-
-### 其他
-
-- 中文 / English 双语界面，一键切换
-- AT 状态同步（下发本地 AT 状态到远端节点）
-- 运行日志面板（设备初始化、连接事件、语音会话记录）
-- Windows 安装包支持自动升级
+</div>
 
 ---
 
-## 下载
+## ✨ v0.3.0 重大更新：纯 Rust + GPUI 原生桌面端
 
-在 [Releases](../../releases) 页面下载对应平台的可执行文件：
+自 **v0.3.0** 起，项目新增基于 **纯 Rust + GPUI Kit** 构建的原生桌面端（`rust-desktop/`），带来 GPU 加速渲染、更低内存占用与硬件刷新率（VSync）同步的实时频谱 / 彩色渐变 3D 瀑布图，同时继续保留 **Tauri** 安装/商店/自动更新版本（`src-tauri/`）。
 
-| 平台 | 文件 |
+> **📖 完整图文手册**：打开 [docs/manual.html](docs/manual.html) 即可离线阅读包含 **14 个章节、10 张高清 SVG 架构/界面图解、全文搜索、深浅色切换与一键复制脚本** 的完整操作与功能说明手册。在 GPUI 客户端内也可直接点击左侧导航 **「手册」**、关于弹窗 **「使用手册 ↗」** 或按 **`F1`** 一键打开！
+
+---
+
+## 🚀 核心功能一览
+
+### 1. NRL2 互联模式
+- **UDP 低延迟语音**：支持 `G.711 A-law`（8 kHz）与 `Opus`（16 kHz / 20 ms / 32–40 kbps VBR / VOIP / complexity 10）
+- **三合一登录方式**：
+  1. **hamptt 账号密码（OIDC 统一登录）** — 与移动端对齐，自动换取 Token
+  2. **本服务器账号密码** — 直连独立私有服务器验证
+  3. **Token 令牌登录** — 免密码长期令牌快速接入
+- **多服务器鉴权记忆**：按服务器地址独立保存账号、密码与 Token，服务器列表直显 Token 状态徽章
+- **收藏服务器与房间调度**：左侧显示收藏服务器（含在线/总设备数），右侧提供带**类型筛选**与搜索的群组房间列表
+- **在线设备与 QTH / 型号**：主舞台实时显示发言者 **QTH、设备型号与 DMR ID**；底部提供横向滚动在线设备条，右侧提供 **「在线设备」** 完整列表（支持仅在线/全部筛选）
+- **调度消息**：群组文本收发（`Ctrl+Enter` 快捷发送），右侧日志按模式完全隔离
+
+### 2. FMO 模式（FMO-V4）
+- **两种证书配置方式**：
+  - **一键自动安装（推荐）**：在「设置 → FMO」登录 `hamptt.com` 账号，自动绑定设备并下载安装根/中间/用户证书，同时提供官网注册入口
+  - **手动导入 JSON**：导入 `cert_user.json` / `cert_int.json` / `cert_root.json` / `cert_devicekey.json`
+- **验证状态区分 & 一键加信任脚本**：明确区分已验证/未验证服务器；服务器列表上方内置黄色高亮提示 **「验证失败？服务器管理员一键接入」**，提供 Linux/macOS 与 Windows 一键复制脚本
+- **APRS-IS 自动发现与设备解析**：后台自动连接 `rotate.aprs2.net:10152` 实时解析 FMO-V4 广播与来话呼号关联的 APRS 设备信息（自动精简解析长 `CERT:` 字段）
+- **语音与进阶功能**：MQTT `FMO/RAW`（Opus SILK NB 8kHz / IMA ADPCM）、服务器收藏与悬停删除、**QSO 单呼/自动接听**、**个人 APRS 信标 (BEACON)** 与 **服务器 STATION 广播**
+
+### 3. DMR 数字通信模式
+- **Homebrew / MMDVM 协议**：内嵌纯软件 **xombe AMBE+2** 声码器，无需外接硬件狗
+- **双时隙 TS1 / TS2 一体化卡片**：来话呼号放大高亮，同步显示 **DMR ID、姓名、QTH、AMBE+ 徽章**；多静态组守候时动态标注**实际来话 TG**，按 PTT 时卡片高度严格锁定不跳变
+- **常用 Talk Group 管理**：支持增删改与自定义名称（悬停显示编辑/删除）
+- **网络质量统计**：顶部及通话记录中均完整记录抖动与丢包率
+
+### 4. RIG 电台远程控制
+- **内置 12 款机型**：Icom `IC-718 / IC-7300 / IC-705 / IC-7100 / IC-7610 / IC-9700 / IC-7000 / IC-7200 / IC-746PRO / IC-756PROIII / IC-706MKIIG` 以及 `Yaesu FT-891 / 网关`
+- **双皮肤界面**：**拟真物理面板**（拉丝金属机箱、点阵 VFO A/B、LED S/PWR/SWR/ALC 表、VFO 飞轮拖动、AF/RF/SQL/PWR 旋钮、12 波段 & 6 模式）与 **现代卡片视图**（多模式频率靠右显示）
+- **灵活 PTT 与调试**：支持 CI-V 软 PTT、硬件 PTT、网关 PTT、演示模式 (Demo PTT) 及原始 HEX 指令监视台
+
+### 5. WALL 多模监控大屏
+- **跨模式一屏总览**：若已连接 DMR 或 FMO，大屏自动在最上方置顶显示 **DMR TS1 / TS2 与 FMO 通话卡片**
+- **固定槽位不漂移**：点击 NRL 活跃房间「收听」后卡片**不消失、不位移**；新活跃房间自动寻找空槽位填充
+- **快捷控制**：悬停显示「收听 / 加入」、顶部「全选 / 全部取消」、独立音量 dB 表与频谱、底部「静音大屏」一键消音
+
+### 6. COM 串口透传
+- **独立导航工作台**：物理串口 ↔ NRL2 **Type 12 数据帧** 双向透传
+- **全参数配置**：波特率（1200–115200）、数据位、校验、停止位、流控
+- **调试工具**：实时 RX/TX 字节统计、HEX/ASCII 帧日志监视与手动发帧
+
+### 7. PTT、音频频谱、录音与个性化
+- **混合 PTT + 独立悬浮窗**：轻按（`<400 ms`）锁定发射/再按取消，长按（`≥400 ms`）松开停止；支持自定义热键（默认 `Space`）与可全屏拖动的独立系统级 **PTT 悬浮窗**
+- **6 种实时频谱与 3D 瀑布图**：柱状 / 镜像 / LED / 曲线 / 2D 瀑布 / **彩色渐变 3D 瀑布图**（时间从前往后、VSync 刷新率同步、自适应高度）；NRL / FMO / DMR / WALL 顶部均配备独立 dB 表与频谱，并可 **「↗弹出」** 各自独立大屏窗口
+- **统一通话记录与录音**：单条卡片整合呼号、时长、大小、QTH/型号/DMR ID、抖动丢包与内联波形条，悬停播放/删除，支持录音开关、自定义路径与清空全部
+- **音频设备与蓝牙支持**：「设置 → 音频」支持输入/输出设备热切换、蓝牙 `HFP`（双向）与 `A2DP`（仅播放）识别、系统默认输入下自动启用 **Windows WASAPI / macOS VoiceProcessingIO AEC** 回声消除、RNNoise 降噪与抖动缓冲
+- **12 套配色主题 + 中英双语**：6 套深色 + 3 套浅色 + 3 套亮色，支持**每个模式独立记忆主题**；不同模式的来话呼号与不同音频编码（Opus / G.711 / ADPCM / AMBE+2）拥有独立语义色标；一键切换中/英双语
+- **弹窗防穿透**：打开登录、设置、主题、关于等弹窗时自动拦截鼠标与键盘事件，杜绝误触发底层 PTT
+
+---
+
+## 📦 全平台下载
+
+前往 [Releases](../../releases) 页面下载对应平台版本：
+
+| 平台 | 纯 Rust GPUI 原生版（推荐） | Tauri 版（自动更新 / 商店） |
+| --- | --- | --- |
+| **Windows x64** | `nrl-pulse-gpui-windows-x86_64.exe` / `.zip` | `nrl-pulse-windows-setup.exe` / `nrl-pulse-windows.exe` / `.msix` |
+| **macOS Apple Silicon** | `nrl-pulse-gpui-macos-arm64.dmg` | `nrl-pulse-mac-arm.dmg` |
+| **macOS Intel x64** | `nrl-pulse-gpui-macos-x86_64.dmg` | `nrl-pulse-mac-x64.dmg` |
+| **Linux x64** | `nrl-pulse-gpui-linux-x86_64.tar.gz` | `nrl-pulse-linux` |
+
+> **macOS 提示**：GPUI 版采用 ad-hoc 签名，首次打开若提示“无法验证/已损坏”，请执行：
+> ```bash
+> xattr -cr "/Applications/NRL Pulse.app"
+> ```
+
+---
+
+## ⚡ 快速上手
+
+- **NRL 模式**：悬停服务器点 **登录**（推荐 `hamptt 账号密码`）→ 选择群组房间 → 点击 **连接** → 按 **`Space`** 或 PTT 按钮发射。
+- **FMO 模式**：进入「设置 → FMO」登录 hamptt 自动安装证书（或手动导入 4 个 JSON）→ 等待 APRS 发现服务器（未验证服务器可展开黄色卡片获取管理员接入脚本）→ 选择服务器连接并发射。
+- **DMR 模式**：进入「设置 → DMR」填入服务器、密码、呼号、DMR ID 与 ESSID → 连接 → 添加常用 Talk Group 并切换发射组。
+- **RIG 模式**：在左侧切至 **电台**，选择机型与串口（或先开启演示模式），切换拟真面板/现代卡片皮肤开始控制。
+
+> 详细步骤、图文示意图与 FAQ 请查看 **[docs/manual.html](docs/manual.html)**（程序内按 **`F1`** 即可随时打开）。
+
+---
+
+## 🛠 从源码构建
+
+### GPUI 原生桌面端（`rust-desktop/`）
+
+```bash
+cd rust-desktop
+# macOS / Linux / Windows 兼容 audiopus_sys 内置 opus 的 CMake 声明
+export CMAKE_POLICY_VERSION_MINIMUM=3.5   # Windows PowerShell: $env:CMAKE_POLICY_VERSION_MINIMUM="3.5"
+
+# 运行核心引擎单元测试
+cargo test -p nrl-core --lib
+
+# 构建 Release 可执行文件
+cargo build --release -p nrl-gpui
+```
+
+**Linux 构建依赖（Ubuntu/Debian）**：
+```bash
+sudo apt-get install -y \
+  libx11-dev libx11-xcb-dev libxcb1-dev libxcb-render0-dev libxcb-shape0-dev \
+  libxcb-xfixes0-dev libxcb-keysyms1-dev libxkbcommon-dev libxkbcommon-x11-dev \
+  libwayland-dev libvulkan-dev libfontconfig1-dev libfreetype6-dev \
+  libasound2-dev libudev-dev libssl-dev libzstd-dev libopus-dev \
+  pkg-config cmake autoconf automake libtool
+```
+
+### Tauri 桌面端
+
+```bash
+pnpm install
+CMAKE_POLICY_VERSION_MINIMUM=3.5 pnpm tauri dev
+CMAKE_POLICY_VERSION_MINIMUM=3.5 pnpm tauri build
+```
+
+---
+
+## 📁 目录结构
+
+```text
+nrl-pulse/
+├── rust-desktop/          # v0.3.0 纯 Rust + GPUI 原生桌面客户端
+│   ├── nrl-core/          # 协议、音频、AEC、RNNoise、AMBE+2 (xombe) 核心库
+│   └── nrl-gpui/          # 原生 GPU 界面（NRL / FMO / DMR / RIG / WALL / COM）
+├── src/ & src-tauri/      # Tauri WebView 桌面端（自动更新 / 商店渠道）
+├── docs/
+│   ├── manual.html        # 离线完整图文操作与功能手册（已内嵌至程序）
+│   └── room-monitor.md    # 房间监听协议补充说明
+└── .github/workflows/     # 全平台自动化构建与 Release 发布流水线
+```
+
+---
+
+## 📡 协议规格
+
+- **NRL21**：UDP 20 ms 帧 · type 1（G.711 A-law 8 kHz）· type 8（Opus 16 kHz VOIP）· type 2（心跳）· type 5（文本）· type 11（AT）· type 12（串口透传）
+- **FMO-V4**：APRS-IS（`rotate.aprs2.net:10152`）发现 · Ed25519 + CBOR SAS 认证 · MQTT `FMO/RAW`（Opus SILK NB 8 kHz / IMA ADPCM 80 ms）· `FMO/TELE` · `FMO/SERVER_INFO`
+- **DMR Homebrew / MMDVM**：UDP 双时隙（TS1 / TS2）· 内置 `xombe` AMBE+2 声码器 · RadioID 数据库解析
+
+---
+
+## 🙏 特别鸣谢（NRL Team）
+
+| 角色 | 呼号 |
 | --- | --- |
-| Windows（推荐，支持自动升级） | `nrl-pulse-windows-setup.exe` |
-| Windows 便携版 | `nrl-pulse-windows.exe` |
-| Windows 商店版 / MSIX | `nrl-pulse-windows.msix` |
-| Linux | `nrl-pulse-linux` |
-| macOS Apple Silicon | `nrl-pulse-mac-arm` |
-| macOS Intel | `nrl-pulse-mac-x64` |
+| 软件开发 | **BH4RPN** |
+| 运维 | **BG6FCS、BA4TMI** |
+| 硬件 | **BH4TDV** |
+| 苹果端 | **BG4QG** |
+| 安卓端 | **BA4QGT、BI4UMD、BH4RPN 等** |
+| 测试 | **BA4RN** |
+| 安装 | **BD4RFG** |
+
+感谢 **BD4VKI、BA4QAO** 及所有参与开发、测试与反馈的业余无线电爱好者！73!
 
 ---
 
-## 快速上手
-
-### NRL 模式
-
-1. Windows 下载并安装 `nrl-pulse-windows-setup.exe`；便携版不支持可靠的原路径自动替换
-2. 点击**登录**，填写平台账号或使用 HAM ID Token 连接服务器
-3. 选择群组，点击**连接**建立语音会话
-4. 按空格键（或自定义热键）开始 PTT 发射
-5. 点击顶部「监听」可打开房间监听窗口，查看或加入其他房间
-
-### FMO 模式
-
-1. 设置页切换到 **FMO** 协议
-2. 导入证书 JSON（cert_user / cert_int / cert_devicekey 等），或点击「自动获取证书」绑定 MAC 激活
-3. 连接 APRS 发现 FMO 服务器，点选一台服务器（或从收藏中选择）
-4. 点击**连接**建立 MQTT 会话，按空格键 PTT 发射
-5. 可在设置页配置 QSO、服务器广播与个人信标
-
----
-
-## 协议
-
-### NRL2
-
-基于 **NRL2** 语音调度协议，UDP 传输，20ms 帧长。
-- type 1：G.711 A-law 语音（8kHz）
-- type 8：**Opus** 语音（16kHz / 20ms / VOIP / complexity 10）
-- type 2：心跳
-- type 5：文本
-- type 11：AT
-- type 12：串口透传
-
-### FMO
-
-基于 **FMO-V4** 协议：
-- 发现：APRS-IS（rotate.aprs2.net:10152）FMO-V4 STATION 广播
-- 认证：SAS（Ed25519 签名 + CBOR 证书指纹 → MQTT 密码）
-- 语音：MQTT `FMO/RAW`，Opus（SILK NB 8kHz）或 IMA ADPCM（80ms 块，320B）
-- 遥测：`FMO/TELE` · 服务器信息：`FMO/SERVER_INFO`
+© 2024–2027 **BH4RPN** · NRL21 Protocol © BH4RPN

@@ -259,6 +259,28 @@ pub fn render_nav_rail(state: &AppState, cx: &mut Context<AppState>) -> impl Int
                 )
                 .child(if zh { "主题" } else { "UI" })
         })
+        // Built-in HTML User Manual
+        .child(
+            div()
+                .id("nav-manual")
+                .w(px(52.0))
+                .h(px(28.0))
+                .rounded(px(8.0))
+                .cursor_pointer()
+                .flex()
+                .items_center()
+                .justify_center()
+                .bg(p.card)
+                .border_1()
+                .border_color(p.border_soft)
+                .text_color(p.fmo)
+                .text_size(px(10.5))
+                .font_weight(gpui_kit::FontWeight::BOLD)
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.open_user_manual(cx);
+                }))
+                .child(if zh { "手册" } else { "Help" }),
+        )
         // Language toggle
         .child(
             div()

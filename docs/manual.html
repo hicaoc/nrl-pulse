@@ -1,0 +1,1526 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NRL 互联 (NRL Pulse) v0.3.0 操作使用与功能说明手册</title>
+<link rel="icon" type="image/png" href="data:image/png;base64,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">
+<style>
+  :root {
+    --bg: #0c1017;
+    --bg-elev: #131924;
+    --bg-card: #161e2b;
+    --bg-code: #0b0f16;
+    --border: #263245;
+    --border-soft: #1d2736;
+    --text: #e6edf7;
+    --text-dim: #b4c0d4;
+    --text-muted: #7f8fa8;
+    --nrl: #ff9157;
+    --nrl-soft: rgba(255,145,87,.14);
+    --fmo: #5bc0ff;
+    --fmo-soft: rgba(91,192,255,.14);
+    --dmr: #2dd4bf;
+    --dmr-soft: rgba(45,212,191,.14);
+    --rig: #ffbc1a;
+    --rig-soft: rgba(255,188,26,.14);
+    --wall: #34e88a;
+    --wall-soft: rgba(52,232,138,.14);
+    --serial: #a78bfa;
+    --serial-soft: rgba(167,139,250,.14);
+    --tx: #ff453a;
+    --tx-soft: rgba(255,69,58,.15);
+    --ok: #32e67a;
+    --ok-soft: rgba(50,230,122,.14);
+    --warn: #ffd36a;
+    --warn-soft: rgba(255,211,106,.13);
+    --shadow: 0 10px 30px rgba(0,0,0,.38);
+    --radius: 12px;
+    --toc-w: 280px;
+    --hdr-h: 60px;
+    --mono: "JetBrains Mono", "Cascadia Code", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    --sans: "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, -apple-system, sans-serif;
+  }
+  [data-theme="light"] {
+    --bg: #f3f6fb;
+    --bg-elev: #ffffff;
+    --bg-card: #ffffff;
+    --bg-code: #101827;
+    --border: #d5deeb;
+    --border-soft: #e6ecf5;
+    --text: #152033;
+    --text-dim: #394a66;
+    --text-muted: #64748b;
+    --nrl: #d95b14;
+    --nrl-soft: rgba(217,91,20,.10);
+    --fmo: #0284c7;
+    --fmo-soft: rgba(2,132,199,.10);
+    --dmr: #0d9488;
+    --dmr-soft: rgba(13,148,136,.10);
+    --rig: #b45309;
+    --rig-soft: rgba(180,83,9,.10);
+    --wall: #059669;
+    --wall-soft: rgba(5,150,105,.10);
+    --serial: #7c3aed;
+    --serial-soft: rgba(124,58,237,.10);
+    --tx: #dc2626;
+    --tx-soft: rgba(220,38,38,.10);
+    --ok: #15803d;
+    --ok-soft: rgba(21,128,61,.10);
+    --warn: #b45309;
+    --warn-soft: rgba(245,158,11,.13);
+    --shadow: 0 8px 24px rgba(15,23,42,.08);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.7;
+    font-size: 14.5px;
+  }
+  a { color: var(--fmo); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  /* Header */
+  .topbar {
+    position: fixed; top: 0; left: 0; right: 0; height: var(--hdr-h);
+    background: var(--bg-elev);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 12px;
+    padding: 0 18px; z-index: 100;
+    backdrop-filter: blur(8px);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; flex-shrink: 0; }
+  .brand img { width: 34px; height: 34px; border-radius: 8px; }
+  .brand-title { font-weight: 700; font-size: 15px; white-space: nowrap; }
+  .brand-sub { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+  .ver-pill {
+    font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+    background: var(--nrl-soft); color: var(--nrl); border: 1px solid var(--nrl);
+    white-space: nowrap;
+  }
+  .search-wrap {
+    flex: 1; max-width: 440px; margin-left: auto; position: relative;
+    display: flex; align-items: center;
+  }
+  .search-wrap input {
+    width: 100%; height: 34px; padding: 0 72px 0 32px;
+    border-radius: 8px; border: 1px solid var(--border);
+    background: var(--bg); color: var(--text); font-size: 13px;
+    outline: none; transition: border-color .15s;
+  }
+  .search-wrap input:focus { border-color: var(--fmo); }
+  .search-icon {
+    position: absolute; left: 10px; font-size: 13px; color: var(--text-muted); pointer-events: none;
+  }
+  .search-meta {
+    position: absolute; right: 8px; display: flex; align-items: center; gap: 6px;
+    font-size: 11px; color: var(--text-muted);
+  }
+  .search-clear {
+    background: var(--bg-card); border: 1px solid var(--border); color: var(--text-dim);
+    border-radius: 4px; cursor: pointer; font-size: 11px; padding: 1px 5px; display: none;
+  }
+  .hdr-btn {
+    height: 34px; padding: 0 12px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--bg-card); color: var(--text);
+    font-size: 12.5px; font-weight: 600; white-space: nowrap;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .hdr-btn:hover { border-color: var(--fmo); color: var(--fmo); }
+  .toc-toggle { display: none; }
+
+  /* Layout */
+  .layout { display: flex; padding-top: var(--hdr-h); min-height: 100vh; }
+  .toc {
+    position: fixed; top: var(--hdr-h); left: 0; bottom: 0; width: var(--toc-w);
+    overflow-y: auto; padding: 16px 12px 32px;
+    background: var(--bg-elev); border-right: 1px solid var(--border);
+    z-index: 90;
+  }
+  .toc-heading {
+    font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em;
+    color: var(--text-muted); padding: 0 10px 8px;
+  }
+  .toc a {
+    display: flex; align-items: baseline; gap: 7px;
+    padding: 6px 10px; border-radius: 7px;
+    color: var(--text-dim); font-size: 12.8px; line-height: 1.4;
+    margin-bottom: 2px; transition: background .12s, color .12s;
+  }
+  .toc a:hover { background: var(--bg); color: var(--text); text-decoration: none; }
+  .toc a.active { background: var(--nrl-soft); color: var(--nrl); font-weight: 700; }
+  .toc .num { font-family: var(--mono); font-size: 11px; color: var(--text-muted); min-width: 19px; }
+  .toc a.active .num { color: var(--nrl); }
+
+  .content {
+    flex: 1; margin-left: var(--toc-w);
+    max-width: 1060px; padding: 28px 34px 90px;
+  }
+
+  /* Hero */
+  .hero {
+    background: linear-gradient(135deg, rgba(255,145,87,.14), rgba(91,192,255,.10) 55%, rgba(45,212,191,.10));
+    border: 1px solid var(--border); border-radius: 16px;
+    padding: 26px 28px; margin-bottom: 26px; box-shadow: var(--shadow);
+  }
+  .hero-top { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+  .hero-logo { width: 68px; height: 68px; border-radius: 15px; border: 1px solid var(--border); }
+  .hero h1 { margin: 0 0 6px; font-size: 26px; line-height: 1.25; }
+  .hero p { margin: 0; color: var(--text-dim); font-size: 14px; }
+  .pill-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .pill {
+    font-size: 11.5px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--bg-card);
+  }
+  .pill.nrl { color: var(--nrl); border-color: var(--nrl); background: var(--nrl-soft); }
+  .pill.fmo { color: var(--fmo); border-color: var(--fmo); background: var(--fmo-soft); }
+  .pill.dmr { color: var(--dmr); border-color: var(--dmr); background: var(--dmr-soft); }
+  .pill.rig { color: var(--rig); border-color: var(--rig); background: var(--rig-soft); }
+  .pill.wall { color: var(--wall); border-color: var(--wall); background: var(--wall-soft); }
+  .pill.serial { color: var(--serial); border-color: var(--serial); background: var(--serial-soft); }
+
+  /* Quick Cards */
+  .quick-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px; margin: 18px 0 6px;
+  }
+  .quick-card {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 11px;
+    padding: 13px 15px; display: block; color: inherit; transition: border-color .15s, transform .15s;
+  }
+  .quick-card:hover { border-color: var(--fmo); transform: translateY(-1px); text-decoration: none; }
+  .quick-card h4 { margin: 0 0 4px; font-size: 13.5px; }
+  .quick-card p { margin: 0; font-size: 12px; color: var(--text-muted); line-height: 1.5; }
+
+  /* Chapters */
+  section.chapter {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 24px 26px;
+    margin-bottom: 22px;
+    scroll-margin-top: calc(var(--hdr-h) + 16px);
+    box-shadow: var(--shadow);
+  }
+  section.chapter.hidden-by-search { display: none; }
+  .ch-header {
+    display: flex; align-items: center; gap: 12px;
+    border-bottom: 1px solid var(--border-soft);
+    padding-bottom: 12px; margin-bottom: 16px;
+  }
+  .ch-num {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 34px; height: 34px; padding: 0 8px;
+    border-radius: 9px; font-family: var(--mono); font-weight: 800; font-size: 13px;
+    background: var(--nrl-soft); color: var(--nrl); border: 1px solid var(--nrl);
+  }
+  .ch-num.fmo { background: var(--fmo-soft); color: var(--fmo); border-color: var(--fmo); }
+  .ch-num.dmr { background: var(--dmr-soft); color: var(--dmr); border-color: var(--dmr); }
+  .ch-num.rig { background: var(--rig-soft); color: var(--rig); border-color: var(--rig); }
+  .ch-num.wall { background: var(--wall-soft); color: var(--wall); border-color: var(--wall); }
+  .ch-num.serial { background: var(--serial-soft); color: var(--serial); border-color: var(--serial); }
+  .ch-header h2 { margin: 0; font-size: 20px; line-height: 1.3; }
+  .ch-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+  h3 { font-size: 15.5px; margin: 20px 0 8px; color: var(--text); display: flex; align-items: center; gap: 8px; }
+  h3::before { content: ""; width: 4px; height: 15px; border-radius: 2px; background: var(--fmo); display: inline-block; }
+  p { margin: 8px 0; color: var(--text-dim); }
+  ul, ol { margin: 6px 0 12px; padding-left: 22px; color: var(--text-dim); }
+  li { margin: 4px 0; }
+  strong { color: var(--text); }
+  code {
+    font-family: var(--mono); font-size: 12.4px;
+    background: rgba(127,143,168,.15); padding: 1px 6px; border-radius: 5px;
+    color: var(--text);
+  }
+  kbd {
+    font-family: var(--mono); font-size: 11.5px; font-weight: 700;
+    padding: 2px 7px; border-radius: 5px;
+    background: var(--bg-elev); border: 1px solid var(--border);
+    box-shadow: 0 2px 0 var(--border); color: var(--text);
+  }
+
+  /* Code Blocks */
+  .code-block {
+    position: relative; margin: 10px 0 14px;
+    border-radius: 10px; overflow: hidden;
+    border: 1px solid #263245; background: #0b1018;
+  }
+  .code-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 12px; background: #141c29; border-bottom: 1px solid #243044;
+    font-size: 11.5px; color: #94a3b8; font-family: var(--mono);
+  }
+  .copy-btn {
+    border: 1px solid #334155; background: #1e293b; color: #e2e8f0;
+    border-radius: 5px; padding: 2px 9px; font-size: 11px; cursor: pointer;
+    font-family: var(--sans); font-weight: 600;
+  }
+  .copy-btn:hover { border-color: #5bc0ff; color: #5bc0ff; }
+  .copy-btn.copied { border-color: #32e67a; color: #32e67a; }
+  pre {
+    margin: 0; padding: 12px 14px; overflow-x: auto;
+    font-family: var(--mono); font-size: 12.4px; line-height: 1.55; color: #e2e8f0;
+  }
+  pre code { background: transparent; padding: 0; color: inherit; font-size: inherit; }
+
+  /* Callouts */
+  .callout {
+    border-radius: 10px; padding: 12px 15px; margin: 12px 0;
+    border: 1px solid var(--border); border-left-width: 4px;
+    font-size: 13.4px;
+  }
+  .callout-title { font-weight: 700; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; color: var(--text); }
+  .callout.info { background: var(--fmo-soft); border-color: rgba(91,192,255,.35); border-left-color: var(--fmo); }
+  .callout.tip { background: var(--ok-soft); border-color: rgba(50,230,122,.35); border-left-color: var(--ok); }
+  .callout.warn { background: var(--warn-soft); border-color: rgba(255,211,106,.45); border-left-color: var(--warn); }
+  .callout.danger { background: var(--tx-soft); border-color: rgba(255,69,58,.4); border-left-color: var(--tx); }
+
+  /* Tables */
+  .table-wrap { overflow-x: auto; margin: 10px 0 14px; border-radius: 10px; border: 1px solid var(--border); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--border-soft); vertical-align: top; }
+  th { background: var(--bg-elev); color: var(--text); font-weight: 700; white-space: nowrap; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(127,143,168,.06); }
+
+  /* SVG Figures */
+  figure.diagram {
+    margin: 16px 0;
+    background: #0d131d;
+    border: 1px solid #263245;
+    border-radius: 12px;
+    padding: 14px 14px 10px;
+    overflow: hidden;
+  }
+  figure.diagram svg { width: 100%; height: auto; display: block; border-radius: 6px; }
+  figure.diagram figcaption {
+    margin-top: 9px; text-align: center; font-size: 12px; color: #94a3b8;
+  }
+  .badge-tag {
+    display: inline-block; padding: 1px 7px; border-radius: 5px; font-size: 11px; font-weight: 700;
+    font-family: var(--mono); border: 1px solid transparent;
+  }
+
+  /* Steps */
+  .steps { display: grid; gap: 10px; margin: 12px 0; }
+  .step-item {
+    display: flex; gap: 12px; align-items: flex-start;
+    background: var(--bg-elev); border: 1px solid var(--border-soft);
+    border-radius: 10px; padding: 11px 14px;
+  }
+  .step-badge {
+    width: 24px; height: 24px; border-radius: 999px; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--fmo-soft); color: var(--fmo); border: 1px solid var(--fmo);
+    font-size: 12px; font-weight: 800; margin-top: 2px;
+  }
+  .step-body { font-size: 13.4px; color: var(--text-dim); }
+
+  /* FAQ */
+  details.faq {
+    background: var(--bg-elev); border: 1px solid var(--border);
+    border-radius: 10px; margin-bottom: 9px; overflow: hidden;
+  }
+  details.faq summary {
+    padding: 11px 15px; cursor: pointer; font-weight: 700; font-size: 13.6px;
+    color: var(--text); list-style: none; display: flex; align-items: center; justify-content: space-between;
+  }
+  details.faq summary::-webkit-details-marker { display: none; }
+  details.faq summary::after { content: "＋"; color: var(--fmo); font-weight: 800; margin-left: 10px; }
+  details.faq[open] summary::after { content: "－"; color: var(--nrl); }
+  details.faq[open] summary { border-bottom: 1px solid var(--border-soft); }
+  details.faq .faq-body { padding: 12px 15px; font-size: 13.3px; color: var(--text-dim); }
+
+  /* Highlight */
+  mark.hl { background: #ffd36a; color: #111827; padding: 0 2px; border-radius: 3px; }
+  .no-results {
+    display: none; text-align: center; padding: 40px 20px;
+    background: var(--bg-card); border: 1px dashed var(--border); border-radius: 12px; color: var(--text-muted);
+  }
+  .footer {
+    text-align: center; font-size: 12px; color: var(--text-muted);
+    margin-top: 32px; padding-top: 18px; border-top: 1px solid var(--border-soft);
+  }
+  .team-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 10px; margin: 12px 0;
+  }
+  .team-card {
+    background: var(--bg-elev); border: 1px solid var(--border-soft);
+    border-radius: 10px; padding: 10px 13px;
+  }
+  .team-card .role { font-size: 11px; color: var(--text-muted); margin-bottom: 2px; }
+  .team-card .call { font-size: 13.5px; font-weight: 800; color: var(--nrl); font-family: var(--mono); }
+
+  /* Responsive & Print */
+  @media (max-width: 960px) {
+    .toc-toggle { display: inline-flex; }
+    .toc { transform: translateX(-100%); transition: transform .2s ease; box-shadow: var(--shadow); }
+    .toc.open { transform: translateX(0); }
+    .content { margin-left: 0; padding: 20px 16px 72px; }
+    .brand-sub { display: none; }
+  }
+  @media print {
+    .topbar, .toc, .copy-btn { display: none !important; }
+    .layout { padding-top: 0; }
+    .content { margin-left: 0; max-width: none; padding: 0; }
+    section.chapter { box-shadow: none; break-inside: avoid-page; }
+    body { background: #fff; color: #111; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <button class="hdr-btn toc-toggle" id="tocToggle" title="展开目录">☰ 目录</button>
+  <div class="brand">
+    <img src="data:image/png;base64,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" alt="NRL Logo">
+    <div>
+      <div class="brand-title">NRL 互联 · 操作使用手册</div>
+      <div class="brand-sub">NRL Pulse Desktop User &amp; Feature Guide</div>
+    </div>
+    <span class="ver-pill">v0.3.0</span>
+  </div>
+  <div class="search-wrap">
+    <span class="search-icon">🔍</span>
+    <input id="searchInput" type="search" placeholder="搜索功能、参数、报错、快捷键… (按 / 聚焦)">
+    <div class="search-meta">
+      <span id="searchCount"></span>
+      <button class="search-clear" id="searchClear">清除</button>
+    </div>
+  </div>
+  <button class="hdr-btn" id="themeBtn" title="切换深色/浅色阅读模式">☀ 浅色</button>
+  <button class="hdr-btn" onclick="window.print()" title="打印或导出为 PDF">🖨 打印</button>
+</header>
+
+<div class="layout">
+  <aside class="toc" id="tocNav">
+    <div class="toc-heading">手册目录 · 14 章</div>
+    <a href="#ch1"><span class="num">01</span>产品概述与版本架构</a>
+    <a href="#ch2"><span class="num">02</span>安装部署与首次启动</a>
+    <a href="#ch3"><span class="num">03</span>主界面全景与交互规范</a>
+    <a href="#ch4"><span class="num">04</span>NRL2 互联模式操作指南</a>
+    <a href="#ch5"><span class="num">05</span>FMO 模式操作指南</a>
+    <a href="#ch6"><span class="num">06</span>DMR 数字通信操作指南</a>
+    <a href="#ch7"><span class="num">07</span>RIG 电台远程控制指南</a>
+    <a href="#ch8"><span class="num">08</span>WALL 多模监控大屏指南</a>
+    <a href="#ch9"><span class="num">09</span>COM 串口透传模式指南</a>
+    <a href="#ch10"><span class="num">10</span>PTT 悬浮窗与频谱瀑布图</a>
+    <a href="#ch11"><span class="num">11</span>通话记录与录音管理</a>
+    <a href="#ch12"><span class="num">12</span>音频设备、蓝牙与声学处理</a>
+    <a href="#ch13"><span class="num">13</span>12 套主题配色与双语切换</a>
+    <a href="#ch14"><span class="num">14</span>快捷键、FAQ 与团队鸣谢</a>
+  </aside>
+
+  <main class="content" id="mainContent">
+    <div class="hero">
+      <div class="hero-top">
+        <img class="hero-logo" src="data:image/png;base64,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" alt="NRL Pulse Logo">
+        <div>
+          <h1>NRL 互联（NRL Pulse）v0.3.0 完整操作与功能手册</h1>
+          <p>纯 Rust + GPUI 原生多协议业余无线电 / 应急通信桌面端 · 涵盖 NRL2 / FMO / DMR / RIG / WALL / COM 全功能图文指引</p>
+        </div>
+      </div>
+      <div class="pill-row">
+        <span class="pill nrl">NRL2 · G.711 / Opus 16k</span>
+        <span class="pill fmo">FMO-V4 · SAS / APRS / QSO</span>
+        <span class="pill dmr">DMR · 双时隙 / AMBE+2</span>
+        <span class="pill rig">RIG · Icom CI-V / Yaesu</span>
+        <span class="pill wall">WALL · 多模监控大屏</span>
+        <span class="pill serial">COM · 串口双向透传</span>
+        <span class="pill">离线可用 · 程序内按 F1 随时打开</span>
+      </div>
+      <div class="quick-grid">
+        <a class="quick-card" href="#ch4"><h4>📡 NRL 快速入门</h4><p>三合一登录（hamptt / 本地 / Token）、收藏服务器与房间在线设备。</p></a>
+        <a class="quick-card" href="#ch5"><h4>🔐 FMO 证书激活</h4><p>hamptt 一键自动安装证书、APRS 发现、验证失败管理员接入脚本。</p></a>
+        <a class="quick-card" href="#ch6"><h4>📻 DMR 双时隙通联</h4><p>TS1/TS2 来话 TG 动态显示、常用组增删改与抖动/丢包统计。</p></a>
+        <a class="quick-card" href="#ch12"><h4>🎧 蓝牙与回声消除</h4><p>HFP/A2DP 识别、音频设备热切换、WASAPI / VoiceProcessingIO AEC。</p></a>
+      </div>
+    </div>
+
+    <div class="no-results" id="noResults">没有找到匹配的内容，请尝试更换关键词（如 <code>Opus</code>、<code>证书</code>、<code>PTT</code>、<code>蓝牙</code>、<code>CI-V</code>）。</div>
+
+    <!-- ==================== CH 01 ==================== -->
+    <section class="chapter" id="ch1">
+      <div class="ch-header">
+        <span class="ch-num">01</span>
+        <div>
+          <h2>产品概述与版本架构</h2>
+          <div class="ch-sub">Overview &amp; Dual-Engine Architecture (GPUI Native vs Tauri)</div>
+        </div>
+      </div>
+      <p><strong>NRL 互联（英文：NRL Pulse）</strong> 是面向业余无线电爱好者与应急通信调度场景的多协议桌面客户端。自 <strong>v0.3.0</strong> 起，项目推出基于 <strong>纯 Rust + GPUI Kit</strong> 打造的全新原生桌面客户端（位于 <code>rust-desktop/</code>），同时保留既有 Tauri 桌面/应用商店分支（位于 <code>src-tauri/</code>），共享核心协议与音频处理能力。</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>维度</th><th>纯 Rust + GPUI 原生版（推荐 · v0.3.0 新增）</th><th>Tauri WebView 版（保留商店/自动更新线）</th></tr></thead>
+          <tbody>
+            <tr><td><strong>UI 渲染</strong></td><td>GPU 原生渲染（D3D11 / Metal / Vulkan），零 WebView 开销</td><td>系统 WebView + Vue 3 / TypeScript</td></tr>
+            <tr><td><strong>刷新率同步</strong></td><td>频谱与 3D 瀑布图直接锁定显示器 VSync 硬件刷新率</td><td>浏览器 requestAnimationFrame 调度</td></tr>
+            <tr><td><strong>集成模式</strong></td><td>NRL2 + FMO + DMR + RIG + WALL + COM 全独立工作台</td><td>NRL2 / FMO / DMR / RIG 与独立监控窗口</td></tr>
+            <tr><td><strong>内存与启动</strong></td><td>极速冷启动，低内存占用，多窗口独立原生窗体</td><td>提供 NSIS 自动更新及微软商店/Mac App Store 包</td></tr>
+            <tr><td><strong>窗口标题</strong></td><td>中文显示 <code>NRL互联 v0.3.0 · © BH4RPN</code>，英文显示 <code>NRL Pulse v0.3.0 · © BH4RPN</code></td><td><code>NRL Pulse</code>（MAS 版为 <code>NRL互联</code>）</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3>全平台支持矩阵</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>操作系统</th><th>GPUI 原生版安装包</th><th>Tauri 版安装包</th><th>系统回声消除 (AEC)</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Windows x64</strong></td><td><code>nrl-pulse-gpui-windows-x86_64.exe</code> / <code>.zip</code></td><td><code>nrl-pulse-windows-setup.exe</code> / <code>.exe</code> / <code>.msix</code></td><td>Windows WASAPI AEC</td></tr>
+            <tr><td><strong>macOS Apple Silicon</strong></td><td><code>nrl-pulse-gpui-macos-arm64.dmg</code></td><td><code>nrl-pulse-mac-arm.dmg</code></td><td>macOS VoiceProcessingIO</td></tr>
+            <tr><td><strong>macOS Intel x64</strong></td><td><code>nrl-pulse-gpui-macos-x86_64.dmg</code></td><td><code>nrl-pulse-mac-x64.dmg</code></td><td>macOS VoiceProcessingIO</td></tr>
+            <tr><td><strong>Linux x64</strong></td><td><code>nrl-pulse-gpui-linux-x86_64.tar.gz</code></td><td><code>nrl-pulse-linux</code></td><td>cpal + RNNoise 降噪</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout info">
+        <div class="callout-title">ℹ 架构说明：核心协议库 nrl-core</div>
+        GPUI 客户端由 <code>nrl-core</code>（纯 Rust 协议/音频/声码器引擎，不含任何 UI 依赖）和 <code>nrl-gpui</code>（原生界面层）组成，内置 <strong>xombe AMBE+2</strong> C 声码器、<strong>Opus</strong> 编解码、<strong>G.711 A-law</strong>、<strong>IMA ADPCM</strong>、<strong>RNNoise</strong> 降噪、<strong>FFT 频谱分析</strong>、<strong>APRS-IS</strong> 解析及 <strong>Ed25519/CBOR SAS</strong> 认证。
+      </div>
+    </section>
+
+    <!-- ==================== CH 02 ==================== -->
+    <section class="chapter" id="ch2">
+      <div class="ch-header">
+        <span class="ch-num">02</span>
+        <div>
+          <h2>安装部署与首次启动</h2>
+          <div class="ch-sub">Installation, Permissions &amp; Startup Behavior</div>
+        </div>
+      </div>
+      <h3>各平台安装步骤</h3>
+      <div class="steps">
+        <div class="step-item"><span class="step-badge">W</span><div class="step-body"><strong>Windows 10 / 11 (x86_64)</strong>：GPUI 原生版解压 <code>nrl-pulse-gpui-windows-x86_64.zip</code> 或直接双击 <code>nrl-pulse-gpui-windows-x86_64.exe</code> 即可运行（Release 版已关闭控制台黑框）。若被 SmartScreen 提示“未知发布者”，点击“更多信息 → 仍要运行”。需要自动更新请选用 Tauri 版 <code>nrl-pulse-windows-setup.exe</code>。</div></div>
+        <div class="step-item"><span class="step-badge">M</span><div class="step-body"><strong>macOS 12+ (ARM64 / Intel)</strong>：打开 <code>.dmg</code> 将 <code>NRL Pulse.app</code> 拖入 <code>Applications</code> 文件夹。GPUI 版采用本地临时签名（ad-hoc），首次启动如提示“已损坏”或“无法验证开发者”，请在终端执行以下命令后重新打开：</div></div>
+      </div>
+      <div class="code-block">
+        <div class="code-bar"><span>macOS 首次运行放行命令 (Terminal)</span><button class="copy-btn">复制</button></div>
+        <pre><code>xattr -cr "/Applications/NRL Pulse.app"</code></pre>
+      </div>
+      <div class="steps">
+        <div class="step-item"><span class="step-badge">L</span><div class="step-body"><strong>Linux (x86_64)</strong>：解压 <code>nrl-pulse-gpui-linux-x86_64.tar.gz</code> 后赋予执行权限并运行。请确保系统已安装 ALSA、Vulkan/X11 或 Wayland 图形运行库以及 <code>libudev</code>（用于串口枚举）。</div></div>
+      </div>
+      <div class="code-block">
+        <div class="code-bar"><span>Linux 解压与启动 (bash)</span><button class="copy-btn">复制</button></div>
+        <pre><code>tar -xzf nrl-pulse-gpui-linux-x86_64.tar.gz -C ~/nrl-pulse
+chmod +x ~/nrl-pulse/nrl-pulse
+~/nrl-pulse/nrl-pulse</code></pre>
+      </div>
+      <h3>系统权限与首次启动行为</h3>
+      <ul>
+        <li><strong>麦克风权限</strong>：首次触发 PTT 或启动音频引擎时，Windows / macOS 会弹出麦克风授权请求，请务必允许，否则发射端无语音输入。</li>
+        <li><strong>局域网与防火墙权限</strong>：NRL 使用 UDP、FMO 使用 MQTT/TCP、WALL 使用 WebSocket、DMR 使用 UDP Homebrew，请允许程序访问专用与公用网络。</li>
+        <li><strong>安全设计——启动时不自动连接语音服务器</strong>：客户端启动后<strong>不会</strong>自动连接 NRL、FMO 或 DMR 语音服务器，避免开机误接入或产生意外语音播放；但 <strong>APRS-IS 会自动在后台连接并收集信息</strong>，以便随时展示 FMO 在线服务器与呼号关联电台动态。</li>
+      </ul>
+    </section>
+
+    <!-- ==================== CH 03 ==================== -->
+    <section class="chapter" id="ch3">
+      <div class="ch-header">
+        <span class="ch-num">03</span>
+        <div>
+          <h2>主界面全景与交互规范</h2>
+          <div class="ch-sub">Layout Overview, Status Indicators, Hover Actions &amp; Modal Guard</div>
+        </div>
+      </div>
+      <p>GPUI 桌面端采用专业电台调度台五分区布局，在 1100×700 以上分辨率下均能保持清晰不跳动。</p>
+
+      <!-- 图 1：主界面全景图 -->
+      <figure class="diagram">
+        <svg viewBox="0 0 960 510" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, PingFang SC, Microsoft YaHei, sans-serif">
+          <rect x="0" y="0" width="960" height="510" rx="10" fill="#0b1018"/>
+          <!-- Left Nav Rail -->
+          <rect x="12" y="12" width="70" height="486" rx="10" fill="#111827" stroke="#2c3a50" stroke-width="1.5"/>
+          <rect x="24" y="22" width="46" height="42" rx="10" fill="#1f2937" stroke="#ff9157" stroke-width="1.5"/>
+          <text x="47" y="48" fill="#ff9157" font-size="11" font-weight="700" text-anchor="middle">LOGO</text>
+          <rect x="21" y="74" width="52" height="38" rx="9" fill="rgba(255,145,87,.22)" stroke="#ff9157" stroke-width="1.5"/>
+          <text x="47" y="92" fill="#ff9157" font-size="11" font-weight="800" text-anchor="middle">NRL</text>
+          <text x="47" y="105" fill="#ff9157" font-size="8.5" text-anchor="middle">NRL</text>
+          <rect x="55" y="69" width="22" height="12" rx="3" fill="#ffb347"/>
+          <text x="66" y="78" fill="#0b1018" font-size="7.5" font-weight="800" text-anchor="middle">RX</text>
+          <rect x="21" y="119" width="52" height="38" rx="9" fill="#182233" stroke="#2d3b52"/>
+          <text x="47" y="137" fill="#cbd5e1" font-size="11" font-weight="700" text-anchor="middle">FMO</text>
+          <text x="47" y="150" fill="#64748b" font-size="8.5" text-anchor="middle">FMO</text>
+          <circle cx="67" cy="125" r="3.5" fill="#32e67a"/>
+          <rect x="21" y="164" width="52" height="38" rx="9" fill="#182233" stroke="#2d3b52"/>
+          <text x="47" y="182" fill="#cbd5e1" font-size="11" font-weight="700" text-anchor="middle">DMR</text>
+          <text x="47" y="195" fill="#64748b" font-size="8.5" text-anchor="middle">DMR</text>
+          <line x1="27" y1="210" x2="67" y2="210" stroke="#263245"/>
+          <rect x="21" y="218" width="52" height="36" rx="9" fill="#182233" stroke="#2d3b52"/>
+          <text x="47" y="235" fill="#ffbc1a" font-size="10.5" font-weight="700" text-anchor="middle">RIG</text>
+          <text x="47" y="247" fill="#64748b" font-size="8.5" text-anchor="middle">电台</text>
+          <rect x="21" y="260" width="52" height="36" rx="9" fill="#182233" stroke="#2d3b52"/>
+          <text x="47" y="277" fill="#34e88a" font-size="10" font-weight="700" text-anchor="middle">WALL</text>
+          <text x="47" y="289" fill="#64748b" font-size="8.5" text-anchor="middle">大屏</text>
+          <rect x="21" y="302" width="52" height="36" rx="9" fill="#182233" stroke="#2d3b52"/>
+          <text x="47" y="319" fill="#a78bfa" font-size="10.5" font-weight="700" text-anchor="middle">COM</text>
+          <text x="47" y="331" fill="#64748b" font-size="8.5" text-anchor="middle">串口</text>
+          <line x1="27" y1="346" x2="67" y2="346" stroke="#263245"/>
+          <rect x="21" y="354" width="52" height="32" rx="8" fill="#182233" stroke="#2d3b52"/>
+          <text x="47" y="370" fill="#cbd5e1" font-size="9.5" font-weight="700" text-anchor="middle">PTT</text>
+          <text x="47" y="381" fill="#64748b" font-size="8" text-anchor="middle">悬浮</text>
+          <rect x="21" y="400" width="52" height="22" rx="6" fill="#182233" stroke="#2d3b52"/>
+          <text x="47" y="415" fill="#94a3b8" font-size="9" text-anchor="middle">设置</text>
+          <rect x="21" y="426" width="52" height="22" rx="6" fill="#182233" stroke="#2d3b52"/>
+          <text x="47" y="441" fill="#ff9157" font-size="9" text-anchor="middle">● 主题</text>
+          <rect x="21" y="452" width="52" height="20" rx="6" fill="#182233" stroke="#5bc0ff"/>
+          <text x="47" y="466" fill="#5bc0ff" font-size="9" font-weight="700" text-anchor="middle">手册</text>
+          <rect x="21" y="476" width="52" height="17" rx="5" fill="#182233" stroke="#2d3b52"/>
+          <text x="47" y="488" fill="#94a3b8" font-size="8.5" text-anchor="middle">EN / 中</text>
+
+          <!-- Top Bar -->
+          <rect x="92" y="12" width="856" height="68" rx="10" fill="#131b29" stroke="#2c3a50" stroke-width="1.5"/>
+          <rect x="104" y="22" width="118" height="48" rx="8" fill="#1f1611" stroke="#ff9157"/>
+          <text x="114" y="38" fill="#ff9157" font-size="9">本机呼号</text>
+          <text x="114" y="59" fill="#f8fafc" font-size="14" font-weight="800" font-family="Consolas, monospace">BH4RPN-110</text>
+          <rect x="230" y="22" width="76" height="48" rx="8" fill="#0f1724" stroke="#263245"/>
+          <text x="240" y="38" fill="#7f8fa8" font-size="9">延迟</text>
+          <text x="240" y="59" fill="#e2e8f0" font-size="13" font-weight="700" font-family="Consolas, monospace">15 ms</text>
+          <rect x="314" y="22" width="76" height="48" rx="8" fill="#0f1724" stroke="#263245"/>
+          <text x="324" y="38" fill="#7f8fa8" font-size="9">抖动</text>
+          <text x="324" y="59" fill="#e2e8f0" font-size="13" font-weight="700" font-family="Consolas, monospace"> 5 ms</text>
+          <rect x="398" y="22" width="76" height="48" rx="8" fill="#0f1724" stroke="#263245"/>
+          <text x="408" y="38" fill="#7f8fa8" font-size="9">丢包</text>
+          <text x="408" y="59" fill="#32e67a" font-size="13" font-weight="700" font-family="Consolas, monospace">0.0%</text>
+          <rect x="482" y="22" width="126" height="48" rx="8" fill="#0f1724" stroke="#263245"/>
+          <text x="492" y="39" fill="#7f8fa8" font-size="9">RX dB</text>
+          <rect x="526" y="31" width="14" height="9" rx="2" fill="#38bdf8"/><rect x="542" y="31" width="14" height="9" rx="2" fill="#38bdf8"/>
+          <rect x="558" y="31" width="14" height="9" rx="2" fill="#34e88a"/><rect x="574" y="31" width="14" height="9" rx="2" fill="#263245"/>
+          <text x="492" y="59" fill="#7f8fa8" font-size="9">TX dB</text>
+          <rect x="526" y="51" width="14" height="9" rx="2" fill="#263245"/><rect x="542" y="51" width="14" height="9" rx="2" fill="#263245"/>
+          <rect x="558" y="51" width="14" height="9" rx="2" fill="#263245"/><rect x="574" y="51" width="14" height="9" rx="2" fill="#263245"/>
+          <rect x="616" y="22" width="320" height="48" rx="8" fill="#090e16" stroke="#263245"/>
+          <g fill="#5bc0ff">
+            <rect x="630" y="52" width="6" height="12" rx="1"/><rect x="640" y="42" width="6" height="22" rx="1"/>
+            <rect x="650" y="34" width="6" height="30" rx="1"/><rect x="660" y="39" width="6" height="25" rx="1"/>
+            <rect x="670" y="28" width="6" height="36" rx="1" fill="#34e88a"/><rect x="680" y="36" width="6" height="28" rx="1"/>
+            <rect x="690" y="46" width="6" height="18" rx="1"/><rect x="700" y="31" width="6" height="33" rx="1" fill="#ff9157"/>
+            <rect x="710" y="44" width="6" height="20" rx="1"/><rect x="720" y="50" width="6" height="14" rx="1"/>
+          </g>
+          <text x="744" y="41" fill="#7f8fa8" font-size="9">柱状 | 镜像 | LED | 曲线 | 瀑布 | 3D</text>
+          <rect x="886" y="28" width="42" height="19" rx="5" fill="#1e293b" stroke="#38bdf8"/>
+          <text x="907" y="41" fill="#38bdf8" font-size="9" text-anchor="middle">↗弹出</text>
+
+          <!-- Main Stage -->
+          <rect x="92" y="90" width="540" height="232" rx="10" fill="#141b26" stroke="#2c3a50" stroke-width="1.5"/>
+          <rect x="108" y="104" width="96" height="22" rx="999" fill="rgba(50,230,122,.16)" stroke="#32e67a"/>
+          <text x="156" y="119" fill="#32e67a" font-size="10" font-weight="700" text-anchor="middle">● NRL 已连接</text>
+          <rect x="212" y="104" width="48" height="22" rx="6" fill="rgba(56,189,248,.16)" stroke="#38bdf8"/>
+          <text x="236" y="119" fill="#38bdf8" font-size="10" font-weight="700" text-anchor="middle">OPUS</text>
+          <text x="108" y="168" fill="#ffb347" font-size="30" font-weight="800">BA4TMI-250</text>
+          <text x="108" y="191" fill="#94a3b8" font-size="11">QTH: 江苏南京 · 设备型号: NRL-M5 · js.nrlptt.com · 1254·音乐房</text>
+          <!-- PTT Dock -->
+          <rect x="108" y="206" width="508" height="62" rx="10" fill="#0d131d" stroke="#263245"/>
+          <circle cx="128" cy="237" r="6" fill="#32e67a"/>
+          <text x="142" y="232" fill="#e2e8f0" font-size="12" font-weight="700">待机守候 · NRL 就绪</text>
+          <text x="142" y="251" fill="#7f8fa8" font-size="10">快捷键 Space · 轻按锁定发射 / 长按 ≥400ms 松开停</text>
+          <rect x="434" y="218" width="168" height="38" rx="9" fill="#ff9157"/>
+          <text x="518" y="241" fill="#0b1018" font-size="12" font-weight="800" text-anchor="middle">按住发射 / 轻按锁定</text>
+          <!-- Online device strip -->
+          <rect x="108" y="278" width="508" height="32" rx="7" fill="#0f1724" stroke="#243044"/>
+          <text x="120" y="298" fill="#32e67a" font-size="10" font-weight="700">● 在线 18/26</text>
+          <rect x="206" y="284" width="66" height="20" rx="5" fill="#1e293b"/><text x="239" y="298" fill="#e2e8f0" font-size="9.5" text-anchor="middle">BG6FCS-1</text>
+          <rect x="278" y="284" width="66" height="20" rx="5" fill="#1e293b"/><text x="311" y="298" fill="#e2e8f0" font-size="9.5" text-anchor="middle">BA4TMI-2</text>
+          <rect x="350" y="284" width="66" height="20" rx="5" fill="#1e293b"/><text x="383" y="298" fill="#e2e8f0" font-size="9.5" text-anchor="middle">BH4TDV-3</text>
+          <text x="598" y="298" fill="#5bc0ff" font-size="10" text-anchor="end">完整列表 ↗</text>
+
+          <!-- Bottom Left: Server / Room Switch -->
+          <rect x="92" y="332" width="265" height="122" rx="10" fill="#141b26" stroke="#2c3a50"/>
+          <text x="106" y="352" fill="#e2e8f0" font-size="11.5" font-weight="700">收藏服务器 (左侧)</text>
+          <text x="106" y="375" fill="#94a3b8" font-size="10">★ 江苏互联  · 18/240 · Token ✓</text>
+          <text x="106" y="395" fill="#94a3b8" font-size="10">★ 华东主站  · 35/510 · 悬停显示登录</text>
+          <text x="106" y="415" fill="#64748b" font-size="10">☆ 其他节点  · 自动记忆账号密码</text>
+          <rect x="367" y="332" width="265" height="122" rx="10" fill="#141b26" stroke="#2c3a50"/>
+          <text x="381" y="352" fill="#e2e8f0" font-size="11.5" font-weight="700">群组房间切换 (右侧)</text>
+          <text x="381" y="374" fill="#5bc0ff" font-size="9.5">[全部] [公共] [私人] [中继] [跨模]</text>
+          <text x="381" y="396" fill="#94a3b8" font-size="10">1254 · 音乐房 (26 在线)</text>
+          <text x="381" y="416" fill="#94a3b8" font-size="10">1000 · 应急指挥 (14 在线)</text>
+
+          <!-- Right Panel -->
+          <rect x="642" y="90" width="306" height="364" rx="10" fill="#141b26" stroke="#2c3a50" stroke-width="1.5"/>
+          <text x="658" y="114" fill="#ff9157" font-size="11" font-weight="700">通话记录</text>
+          <text x="720" y="114" fill="#7f8fa8" font-size="11">调度消息</text>
+          <text x="782" y="114" fill="#7f8fa8" font-size="11">在线设备</text>
+          <text x="844" y="114" fill="#7f8fa8" font-size="11">运行日志</text>
+          <line x1="642" y1="124" x2="948" y2="124" stroke="#263245"/>
+          <rect x="656" y="136" width="278" height="62" rx="8" fill="#192332" stroke="#2b3a52"/>
+          <text x="668" y="154" fill="#ffb347" font-size="11.5" font-weight="700">接收 · BA4TMI-250</text>
+          <text x="922" y="154" fill="#64748b" font-size="9" text-anchor="end">18:48:23</text>
+          <text x="668" y="172" fill="#94a3b8" font-size="9.5">OPUS · 3.2s · 18 KB · QTH: 南京</text>
+          <text x="668" y="188" fill="#64748b" font-size="9">悬停卡片出现 ▶播放 / 🗑删除</text>
+          <rect x="656" y="208" width="278" height="62" rx="8" fill="#192332" stroke="#2b3a52"/>
+          <text x="668" y="226" fill="#32e67a" font-size="11.5" font-weight="700">发射 · BH4RPN-110</text>
+          <text x="668" y="244" fill="#94a3b8" font-size="9.5">OPUS · 5.1s · 29 KB</text>
+          <text x="668" y="260" fill="#5bc0ff" font-size="9">▎▎▎▏▎▎▏▎▎▎▏▎▎▏▎ (波形条)</text>
+          <rect x="656" y="284" width="278" height="154" rx="8" fill="#0f1724" stroke="#223045" stroke-dasharray="4 3"/>
+          <text x="795" y="352" fill="#7f8fa8" font-size="11" text-anchor="middle">各模式运行日志完全隔离</text>
+          <text x="795" y="370" fill="#64748b" font-size="9.5" text-anchor="middle">NRL 不再混入 FMO / DMR 日志</text>
+
+          <!-- Bottom Global Voice Bar -->
+          <rect x="92" y="464" width="856" height="34" rx="8" fill="#111827" stroke="#ffb347" stroke-width="1.2"/>
+          <circle cx="110" cy="481" r="4.5" fill="#ffb347"/>
+          <text x="122" y="485" fill="#e2e8f0" font-size="10.5" font-weight="700">NRL 正在接收: BA4TMI-250 (1254·音乐房)  |  一键定位活跃通道</text>
+          <text x="934" y="485" fill="#94a3b8" font-size="10.5" text-anchor="end">v0.3.0 · © BH4RPN (点击打开鸣谢)</text>
+
+          <!-- Callout Numbers -->
+          <g font-size="10" font-weight="800">
+            <circle cx="80" cy="40" r="9" fill="#ff453a"/><text x="80" y="44" fill="#fff" text-anchor="middle">1</text>
+            <circle cx="520" cy="18" r="9" fill="#ff453a"/><text x="520" y="22" fill="#fff" text-anchor="middle">2</text>
+            <circle cx="360" cy="96" r="9" fill="#ff453a"/><text x="360" y="100" fill="#fff" text-anchor="middle">3</text>
+            <circle cx="795" cy="96" r="9" fill="#ff453a"/><text x="795" y="100" fill="#fff" text-anchor="middle">4</text>
+            <circle cx="490" cy="466" r="9" fill="#ff453a"/><text x="490" y="470" fill="#fff" text-anchor="middle">5</text>
+          </g>
+        </svg>
+        <figcaption>图 1：NRL 互联 v0.3.0 主界面全景功能分区标注图（① 左侧导航栏 ② 顶部指标/dB表/6模频谱 ③ 主舞台与混合 PTT ④ 右侧隔离面板 ⑤ 底部全局通话状态条）</figcaption>
+      </figure>
+
+      <h3>核心交互细节与防误触设计</h3>
+      <ul>
+        <li><strong>左侧导航实时徽章</strong>：任意模式处于通话时，对应导航图标右上角会闪烁 <code>RX</code>（按模式专属接收色）或 <code>TX</code>（红色）徽章，即使切到其他页面也能一眼辨识来话来源。</li>
+        <li><strong>顶部固定宽度防抖动</strong>：延迟、抖动、丢包、队列卡片及独立频谱窗口顶部 RX/TX 数值均已预留固定宽度，数字在 1 位与 2–3 位间跳动时<strong>整行波形绝不会左右晃动</strong>。</li>
+        <li><strong>鼠标悬停显示次要操作</strong>：为了保持界面清爽，以下按钮默认隐藏，<strong>鼠标悬停</strong>到对应卡片/条目时才显现：NRL 服务器“登录”按钮、FMO 服务器“删除”按钮、WALL 大屏房间“收听/加入”按钮、DMR 常用组“编辑/删除”按钮、通话记录“播放/删除”按钮。</li>
+        <li><strong>弹窗防穿透保护</strong>：登录、设置、主题、关于鸣谢等所有弹窗遮罩均启用事件拦截（<code>occlude</code> + 阻断鼠标与键盘事件）。弹窗打开期间，点击弹窗空白处或按下空格键<strong>不会</strong>误触发底层 PTT 发射。</li>
+        <li><strong>右上角消息 Toast</strong>：单条替换防重叠，点击可立即关闭，数秒后自动消失。</li>
+        <li><strong>Logo 与版权入口</strong>：点击左上角 NRL Logo 或右下角 <code>v0.3.0 · © BH4RPN</code> 均可打开“关于与特别鸣谢”窗口，查看 NRL Team 鸣谢名单或一键打开本 HTML 手册。</li>
+      </ul>
+    </section>
+
+    <!-- ==================== CH 04 ==================== -->
+    <section class="chapter" id="ch4">
+      <div class="ch-header">
+        <span class="ch-num">04</span>
+        <div>
+          <h2>NRL2 互联模式操作指南</h2>
+          <div class="ch-sub">Three-Way Login, Multi-Server Auth Memory, Rooms &amp; Online Devices</div>
+        </div>
+      </div>
+      <p>NRL2 是基于 UDP 的低延迟业余无线电语音调度协议（20 ms 帧长），支持 <strong>G.711 A-law (8 kHz)</strong> 与 <strong>Opus (16 kHz VOIP VBR)</strong> 双编码。</p>
+
+      <!-- 图 3：NRL2 登录与房间调度流程图 -->
+      <figure class="diagram">
+        <svg viewBox="0 0 920 220" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, PingFang SC, Microsoft YaHei, sans-serif">
+          <rect x="0" y="0" width="920" height="220" rx="10" fill="#0b1018"/>
+          <defs>
+            <marker id="arrNrl" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#ff9157"/>
+            </marker>
+          </defs>
+          <!-- 3 login methods -->
+          <rect x="18" y="20" width="210" height="52" rx="9" fill="#1d1611" stroke="#ff9157" stroke-width="1.5"/>
+          <text x="123" y="42" fill="#ff9157" font-size="11.5" font-weight="800" text-anchor="middle">① hamptt 账号密码 (推荐)</text>
+          <text x="123" y="60" fill="#cbd5e1" font-size="9.5" text-anchor="middle">OIDC 统一登录 · 自动换取 Token</text>
+
+          <rect x="18" y="84" width="210" height="52" rx="9" fill="#151d2a" stroke="#5bc0ff" stroke-width="1.5"/>
+          <text x="123" y="106" fill="#5bc0ff" font-size="11.5" font-weight="800" text-anchor="middle">② 本服务器账号密码</text>
+          <text x="123" y="124" fill="#cbd5e1" font-size="9.5" text-anchor="middle">直连目标 NRL 节点验证</text>
+
+          <rect x="18" y="148" width="210" height="52" rx="9" fill="#151d2a" stroke="#a78bfa" stroke-width="1.5"/>
+          <text x="123" y="170" fill="#a78bfa" font-size="11.5" font-weight="800" text-anchor="middle">③ Token 令牌登录</text>
+          <text x="123" y="188" fill="#cbd5e1" font-size="9.5" text-anchor="middle">粘贴长期 Token 免密码直连</text>
+
+          <path d="M 228 46 L 274 110 M 228 110 L 274 110 M 228 174 L 274 110" stroke="#ff9157" stroke-width="1.6" fill="none" marker-end="url(#arrNrl)"/>
+
+          <!-- Auth Memory -->
+          <rect x="280" y="55" width="185" height="110" rx="10" fill="#151e2c" stroke="#32e67a" stroke-width="1.5"/>
+          <text x="372" y="80" fill="#32e67a" font-size="11.5" font-weight="800" text-anchor="middle">独立服务器鉴权记忆库</text>
+          <text x="372" y="102" fill="#e2e8f0" font-size="9.8" text-anchor="middle">按服务器地址独立保存：</text>
+          <text x="372" y="120" fill="#94a3b8" font-size="9.5" text-anchor="middle">• 账号 / 密码 / Token</text>
+          <text x="372" y="137" fill="#94a3b8" font-size="9.5" text-anchor="middle">• 列表直显 Token 状态徽章</text>
+          <text x="372" y="153" fill="#ffd36a" font-size="9.5" text-anchor="middle">• 收藏显示 在线/总设备数</text>
+
+          <line x1="465" y1="110" x2="508" y2="110" stroke="#ff9157" stroke-width="1.8" marker-end="url(#arrNrl)"/>
+
+          <!-- Room Filtering -->
+          <rect x="514" y="55" width="180" height="110" rx="10" fill="#151e2c" stroke="#5bc0ff" stroke-width="1.5"/>
+          <text x="604" y="80" fill="#5bc0ff" font-size="11.5" font-weight="800" text-anchor="middle">群组房间筛选与切换</text>
+          <text x="604" y="102" fill="#cbd5e1" font-size="9.5" text-anchor="middle">按类型一键过滤房间列表</text>
+          <text x="604" y="121" fill="#e2e8f0" font-size="9.5" text-anchor="middle">选中即同步群组会话</text>
+          <text x="604" y="140" fill="#94a3b8" font-size="9.2" text-anchor="middle">支持搜索框按名称/ID 筛选</text>
+          <text x="604" y="156" fill="#34e88a" font-size="9.2" text-anchor="middle">与 WALL 大屏双向同步</text>
+
+          <line x1="694" y1="110" x2="732" y2="110" stroke="#ff9157" stroke-width="1.8" marker-end="url(#arrNrl)"/>
+
+          <!-- Live Room -->
+          <rect x="738" y="55" width="166" height="110" rx="10" fill="#151e2c" stroke="#ffb347" stroke-width="1.5"/>
+          <text x="821" y="80" fill="#ffb347" font-size="11.5" font-weight="800" text-anchor="middle">实时通联与设备信息</text>
+          <text x="821" y="102" fill="#e2e8f0" font-size="9.5" text-anchor="middle">主卡显示 QTH / 设备型号</text>
+          <text x="821" y="120" fill="#cbd5e1" font-size="9.5" text-anchor="middle">底部滚动在线设备条</text>
+          <text x="821" y="138" fill="#5bc0ff" font-size="9.5" text-anchor="middle">右侧「在线设备」完整列表</text>
+          <text x="821" y="155" fill="#94a3b8" font-size="9.2" text-anchor="middle">自动异步补全历史记录 QTH</text>
+        </svg>
+        <figcaption>图 3：NRL2 三合一登录、多服务器独立 Token 记忆与房间在线设备同步流程</figcaption>
+      </figure>
+
+      <h3>三种登录方式详解</h3>
+      <p>鼠标悬停到任意 NRL 服务器卡片上，点击出现的 <strong>「登录」</strong> 按钮打开登录窗口（已移除旧版 “HAM ID” 命名，统一为清晰的三模式标签页）：</p>
+      <ol>
+        <li><strong>hamptt 账号密码（OIDC 统一登录）</strong>：与移动端一致，使用在 <code>hamptt.com</code> 注册的统一账号登录，程序自动走完 <code>/user/oidc/login → /api/auth/login → /oauth/authorize</code> 回调流程提取 Token 并建立会话。</li>
+        <li><strong>本服务器账号密码</strong>：仅对该 NRL 服务器自身的用户系统进行登录验证，适合独立私有服务器。</li>
+        <li><strong>Token 登录</strong>：直接粘贴服务器后台或账号中心颁发的长期令牌，适合多机快速部署。</li>
+      </ol>
+      <p>登录窗口底部直接提供两个快捷链接按钮：<strong>「打开当前服务器注册/登录 ↗」</strong> 和 <strong>「打开 hamptt.com 注册统一账号 ↗」</strong>，可一键唤起系统浏览器注册。</p>
+      <h3>服务器列表、房间切换与在线设备</h3>
+      <ul>
+        <li><strong>布局顺序</strong>：底部左侧为 <strong>NRL 收藏服务器</strong>（直观显示当前服务器<code>在线设备/总设备数</code>以及是否已存有有效 Token），右侧为 <strong>群组房间切换</strong>（内置房间类型筛选按钮与关键词搜索）。</li>
+        <li><strong>QTH 与设备型号显示</strong>：收到发言时，主舞台卡片固定高度行实时展示发言台站的 <strong>QTH 位置</strong>、<strong>设备型号</strong> 与 <strong>DMR ID</strong>（无闪烁高度跳变），同时后台异步回填最近通话记录的 QTH/型号信息。</li>
+        <li><strong>当前房间在线设备</strong>：主舞台底部提供可横向滚动的在线台站快捷条（显示 <code>● 在线 X/Y</code>）；点击 <strong>「完整列表 ↗」</strong> 即可跳转至右侧 <strong>「在线设备 (N)」</strong> 标签页，支持 <code>仅在线 / 全部</code> 切换与手动刷新，正在发言的台站与本机均有高亮标识。</li>
+        <li><strong>语音编码选择</strong>：在「设置 → NRL」中可选择 <code>G.711 A-law</code>（8 kHz，低带宽兼容强）或 <code>Opus</code>（16 kHz / 20 ms / 32–40 kbps VBR / VOIP / complexity 10，音质通透）。</li>
+        <li><strong>文本调度消息</strong>：右侧「调度消息」标签页支持群组内纯文本收发，使用 <kbd>Ctrl</kbd>+<kbd>Enter</kbd> 快速发送。</li>
+      </ul>
+    </section>
+
+    <!-- ==================== CH 05 ==================== -->
+    <section class="chapter" id="ch5">
+      <div class="ch-header">
+        <span class="ch-num fmo">05</span>
+        <div>
+          <h2>FMO 模式操作指南</h2>
+          <div class="ch-sub">Certificates, HamPTT Auto-Install, APRS Discovery, Trust Setup &amp; QSO</div>
+        </div>
+      </div>
+      <p><strong>FMO（FMO-V4）</strong> 采用 MQTT 语音转发（<code>FMO/RAW</code>）、APRS-IS 服务器发现以及 <strong>Ed25519 + CBOR SAS 双向证书认证</strong>，确保台站身份真实可靠。</p>
+
+      <!-- 图 4：FMO 架构图 -->
+      <figure class="diagram">
+        <svg viewBox="0 0 920 230" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, PingFang SC, Microsoft YaHei, sans-serif">
+          <rect x="0" y="0" width="920" height="230" rx="10" fill="#0b1018"/>
+          <defs>
+            <marker id="arrFmo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#5bc0ff"/>
+            </marker>
+          </defs>
+          <!-- Cert Source -->
+          <rect x="18" y="20" width="215" height="86" rx="9" fill="#0f1d30" stroke="#5bc0ff" stroke-width="1.5"/>
+          <text x="125" y="42" fill="#5bc0ff" font-size="11.5" font-weight="800" text-anchor="middle">方式 A：hamptt 一键自动安装</text>
+          <text x="125" y="61" fill="#cbd5e1" font-size="9.5" text-anchor="middle">登录 hamptt.com → 绑定本机派生ID</text>
+          <text x="125" y="77" fill="#94a3b8" font-size="9.2" text-anchor="middle">CBOR 激活 → 自动下载根/中间/用户证书</text>
+          <text x="125" y="94" fill="#32e67a" font-size="9.2" text-anchor="middle">自动校验身份链并写入本地库</text>
+
+          <rect x="18" y="122" width="215" height="86" rx="9" fill="#151d2a" stroke="#64748b" stroke-width="1.4"/>
+          <text x="125" y="144" fill="#e2e8f0" font-size="11.5" font-weight="700" text-anchor="middle">方式 B：手动导入 4 个 JSON</text>
+          <text x="125" y="164" fill="#94a3b8" font-size="9.5" font-family="Consolas, monospace" text-anchor="middle">cert_user.json · cert_int.json</text>
+          <text x="125" y="180" fill="#94a3b8" font-size="9.5" font-family="Consolas, monospace" text-anchor="middle">cert_root.json · cert_devicekey.json</text>
+          <text x="125" y="196" fill="#7f8fa8" font-size="9" text-anchor="middle">从 FMO 设备备份工具导出</text>
+
+          <path d="M 233 63 L 282 110 M 233 165 L 282 120" stroke="#5bc0ff" stroke-width="1.6" fill="none" marker-end="url(#arrFmo)"/>
+
+          <!-- SAS Engine -->
+          <rect x="288" y="65" width="180" height="100" rx="10" fill="#132236" stroke="#32e67a" stroke-width="1.5"/>
+          <text x="378" y="92" fill="#32e67a" font-size="11.5" font-weight="800" text-anchor="middle">Ed25519 / CBOR SAS</text>
+          <text x="378" y="114" fill="#cbd5e1" font-size="9.5" text-anchor="middle">签名生成 MQTT 动态凭据</text>
+          <text x="378" y="132" fill="#e2e8f0" font-size="9.5" text-anchor="middle">区分「已验证」与「未验证」</text>
+          <text x="378" y="150" fill="#ffd36a" font-size="9.2" text-anchor="middle">未验证服务器提示一键加信任</text>
+
+          <line x1="468" y1="115" x2="514" y2="115" stroke="#5bc0ff" stroke-width="1.8" marker-end="url(#arrFmo)"/>
+
+          <!-- APRS -->
+          <rect x="520" y="20" width="185" height="86" rx="9" fill="#151f2f" stroke="#ffd36a" stroke-width="1.5"/>
+          <text x="612" y="42" fill="#ffd36a" font-size="11.5" font-weight="800" text-anchor="middle">APRS-IS 自动发现与解析</text>
+          <text x="612" y="61" fill="#cbd5e1" font-size="9.5" text-anchor="middle">rotate.aprs2.net:10152</text>
+          <text x="612" y="78" fill="#94a3b8" font-size="9.2" text-anchor="middle">解析 FMO-V4 STATION 广播</text>
+          <text x="612" y="94" fill="#34e88a" font-size="9.2" text-anchor="middle">实时匹配来话呼号关联设备</text>
+
+          <!-- MQTT Voice -->
+          <rect x="520" y="122" width="185" height="86" rx="9" fill="#0f2035" stroke="#5bc0ff" stroke-width="1.5"/>
+          <text x="612" y="144" fill="#5bc0ff" font-size="11.5" font-weight="800" text-anchor="middle">MQTT 语音与遥测</text>
+          <text x="612" y="164" fill="#e2e8f0" font-size="9.5" font-family="Consolas, monospace" text-anchor="middle">FMO/RAW · FMO/TELE</text>
+          <text x="612" y="180" fill="#cbd5e1" font-size="9.3" text-anchor="middle">Opus SILK NB 8k / IMA ADPCM</text>
+          <text x="612" y="196" fill="#94a3b8" font-size="9" text-anchor="middle">FMO/SERVER_INFO 服务器名</text>
+
+          <path d="M 705 63 L 738 95 M 705 165 L 738 135" stroke="#5bc0ff" stroke-width="1.6" fill="none" marker-end="url(#arrFmo)"/>
+
+          <!-- Advanced -->
+          <rect x="744" y="42" width="160" height="146" rx="10" fill="#151e2c" stroke="#a78bfa" stroke-width="1.5"/>
+          <text x="824" y="68" fill="#a78bfa" font-size="11.5" font-weight="800" text-anchor="middle">FMO 进阶功能</text>
+          <text x="824" y="95" fill="#e2e8f0" font-size="10" text-anchor="middle">• QSO 单台站直呼</text>
+          <text x="824" y="114" fill="#cbd5e1" font-size="9.2" text-anchor="middle">  来电弹窗 / 自动接听</text>
+          <text x="824" y="138" fill="#e2e8f0" font-size="10" text-anchor="middle">• 个人 APRS 信标</text>
+          <text x="824" y="158" fill="#e2e8f0" font-size="10" text-anchor="middle">• 服务器 STATION 广播</text>
+          <text x="824" y="177" fill="#ffd36a" font-size="9" text-anchor="middle">智能精简解析 CERT 负载</text>
+        </svg>
+        <figcaption>图 4：FMO 证书信任链、SAS 认证、APRS-IS 实时发现与 MQTT 语音架构图</figcaption>
+      </figure>
+
+      <h3>证书配置（二选一）</h3>
+      <ul>
+        <li><strong>方式 A（推荐）：登录 hamptt 自动安装证书</strong> —— 打开「设置 → FMO」，在导入证书卡片正上方即可看到 <strong>「登录 hamptt，自动安装证书」</strong> 卡片（如尚未注册，可点击 <strong>「前往 hamptt.com 注册账号 ↗」</strong>）。输入账号密码后自动完成设备绑定、CBOR 激活、根/中间/用户证书拉取与身份验证。</li>
+        <li><strong>方式 B：手动导入 JSON 证书</strong> —— 若您已用备份工具导出现有身份，可分别导入 <code>cert_user.json</code>、<code>cert_int.json</code>、<code>cert_root.json</code>、<code>cert_devicekey.json</code>。</li>
+      </ul>
+      <div class="callout warn">
+        <div class="callout-title">⚠ 验证失败？服务器管理员一键接入（黄色提示条）</div>
+        FMO 服务器列表上方设有黄色高亮折叠卡片 <strong>「验证失败？服务器管理员一键接入」</strong>。对于未加入 hamptt 信任体系的自建 FMO 服务器，服务器管理员在服务器上运行对应脚本即可一键接入（完成后等待服务器重新广播证书）：
+      </div>
+      <div class="code-block">
+        <div class="code-bar"><span>Linux / macOS 服务器管理员执行</span><button class="copy-btn">复制</button></div>
+        <pre><code>curl -fsSL https://www.hamptt.com/scripts/add-root.sh | bash -s -- --preset hamptt</code></pre>
+      </div>
+      <div class="code-block">
+        <div class="code-bar"><span>Windows 服务器管理员 (PowerShell)</span><button class="copy-btn">复制</button></div>
+        <pre><code>powershell -ExecutionPolicy Bypass -Command "$env:SAS_ROOT_PRESET='hamptt'; irm https://www.hamptt.com/scripts/add-root.ps1 | iex"</code></pre>
+      </div>
+      <h3>APRS 设备解析与实用细节</h3>
+      <ul>
+        <li><strong>验证状态区分</strong>：服务器列表清晰区分「已验证登录」与「不可验证登录」节点；支持按在线人数排序、收藏、以及<strong>鼠标悬停后显示删除按钮</strong>。</li>
+        <li><strong>呼号关联 APRS 设备解析</strong>：当某呼号发话时，程序自动汇总该呼号名下多个 SSID 与 FMO 客户端的 APRS 报位/状态信息，并自动解析截断冗长的原始 <code>CERT:...</code> 签名字符串，保留简洁可读的频率、设备与状态摘要。</li>
+        <li><strong>服务器名称同步显示</strong>：主舞台呼号下方同时显示 FMO 服务器名称与地址；未选中服务器或无来话时显示清晰占位符（不误显示本机呼号）。</li>
+        <li><strong>FMO 进阶</strong>：在「设置 → FMO」可开启 <strong>QSO 单呼</strong>（自动接听/通联记录）、<strong>个人信标 BEACON</strong>（SSID、电台、天线、频率、周期）与 <strong>服务器广播</strong>。</li>
+      </ul>
+    </section>
+
+    <!-- ==================== CH 06 ==================== -->
+    <section class="chapter" id="ch6">
+      <div class="ch-header">
+        <span class="ch-num dmr">06</span>
+        <div>
+          <h2>DMR 数字通信操作指南</h2>
+          <div class="ch-sub">Homebrew / MMDVM Protocol, Dual Timeslot TS1/TS2, AMBE+2 &amp; Custom TG CRUD</div>
+        </div>
+      </div>
+      <p>DMR 模式直接实现 <strong>Homebrew / MMDVM</strong> 中继客户端协议，内嵌开源 <strong>xombe AMBE+2</strong> 声码器（纯软件编解码，无需外接 USB 加密狗）。</p>
+
+      <!-- 图 5：DMR 双时隙视图 -->
+      <figure class="diagram">
+        <svg viewBox="0 0 920 205" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, PingFang SC, Microsoft YaHei, sans-serif">
+          <rect x="0" y="0" width="920" height="205" rx="10" fill="#0b1018"/>
+          <!-- TS1 Active -->
+          <rect x="18" y="18" width="432" height="168" rx="11" fill="#0c1d22" stroke="#2ee8c8" stroke-width="2"/>
+          <rect x="34" y="32" width="52" height="22" rx="6" fill="#2ee8c8"/>
+          <text x="60" y="47" fill="#061019" font-size="11" font-weight="800" text-anchor="middle">TS1</text>
+          <rect x="94" y="32" width="84" height="22" rx="6" fill="rgba(46,232,200,.18)" stroke="#2ee8c8"/>
+          <text x="136" y="47" fill="#2ee8c8" font-size="10" font-weight="700" text-anchor="middle">接收 TG 91</text>
+          <rect x="186" y="32" width="60" height="22" rx="6" fill="rgba(192,132,252,.18)" stroke="#c084fc"/>
+          <text x="216" y="47" fill="#c084fc" font-size="10" font-weight="700" text-anchor="middle">AMBE+</text>
+          <text x="434" y="47" fill="#94a3b8" font-size="10" text-anchor="end">发射组: TG 46000</text>
+          <text x="34" y="92" fill="#2ee8c8" font-size="30" font-weight="800">TA1HNA</text>
+          <rect x="168" y="71" width="98" height="24" rx="6" fill="#132c33" stroke="#2ee8c8"/>
+          <text x="217" y="87" fill="#e2e8f0" font-size="11" font-weight="700" font-family="Consolas, monospace" text-anchor="middle">ID 2863310</text>
+          <rect x="274" y="71" width="66" height="24" rx="6" fill="#162a30" stroke="#2d4f57"/>
+          <text x="307" y="87" fill="#cbd5e1" font-size="11" text-anchor="middle">Numan</text>
+          <text x="34" y="118" fill="#94a3b8" font-size="11">QTH: Istanbul, Turkiye  ·  国际 (TG 91)</text>
+          <rect x="34" y="132" width="400" height="38" rx="8" fill="#091519" stroke="#1e3c42"/>
+          <text x="48" y="155" fill="#ffd36a" font-size="10.2" font-weight="700">★ 静态组守候：若来话组与当前发射组不同，卡片自动标出实际来话 TG</text>
+          <!-- TS2 Standby -->
+          <rect x="470" y="18" width="432" height="168" rx="11" fill="#111a24" stroke="#2b3a50" stroke-width="1.5"/>
+          <rect x="486" y="32" width="52" height="22" rx="6" fill="#1e293b" stroke="#475569"/>
+          <text x="512" y="47" fill="#cbd5e1" font-size="11" font-weight="800" text-anchor="middle">TS2</text>
+          <text x="548" y="47" fill="#94a3b8" font-size="10.5">当前发射组：TG 46001 · 中国互联</text>
+          <text x="486" y="92" fill="#475569" font-size="26" font-weight="800">— 待机守候 —</text>
+          <text x="486" y="118" fill="#64748b" font-size="10.5">无来话时显示占位符，按下 PTT 时卡片高度锁定绝不跳变</text>
+          <rect x="486" y="132" width="400" height="38" rx="8" fill="#0c141d" stroke="#243044"/>
+          <text x="500" y="155" fill="#32e67a" font-size="10.2" font-family="Consolas, monospace">Jitter: 4 ms   ·   Loss: 0.0%   ·   RadioID 数据库已加载</text>
+        </svg>
+        <figcaption>图 5：DMR 双时隙（TS1 / TS2）一体化来话卡片与多静态组实际 TG 动态识别图解</figcaption>
+      </figure>
+
+      <h3>参数配置与操作步骤</h3>
+      <ol>
+        <li>打开「设置 → DMR」，填写 <strong>服务器地址 / 端口</strong>（如 BrandMeister / 国内外 DMR 主站，默认 UDP 62031）、<strong>密码</strong>、<strong>本机呼号</strong>、<strong>7 位 DMR ID</strong> 与 <strong>ESSID</strong>（00–99，同 ID 多设备时必须区分 ESSID）。</li>
+        <li>点击 <strong>「连接」</strong> 后，主界面顶部展示 <strong>DMR 独立 dB 电平表、频谱波形、抖动与丢包统计</strong>。</li>
+        <li><strong>TS1 / TS2 时隙一体化卡片</strong>：取消独立冗余来话框，直接把来话呼号（加大高亮）、旁边的 <strong>DMR ID</strong>、操作员姓名、QTH 归属地以及<strong>实际来话 TG 组</strong>整合进对应时隙卡片；按 PTT 时卡片高度严格锁定不抖动。</li>
+        <li><strong>常用 Talk Group 增删改</strong>：输入 TG 号码与自定义名称（如 <code>46001 · 中国互联</code>）即可添加。鼠标<strong>悬停</strong>在任意常用组上显示「编辑」与「删除」按钮。</li>
+        <li><strong>完整呼叫记录</strong>：右侧记录每条 DMR 通话的 <strong>呼号、DMR ID、姓名、QTH、时隙、TG、AMBE+ 徽章、时长、大小、抖动与丢包</strong>，并与录音文件一一对应绑定。</li>
+      </ol>
+    </section>
+
+    <!-- ==================== CH 07 ==================== -->
+    <section class="chapter" id="ch7">
+      <div class="ch-header">
+        <span class="ch-num rig">07</span>
+        <div>
+          <h2>RIG 电台远程控制指南</h2>
+          <div class="ch-sub">Icom CI-V &amp; Yaesu Gateway Control, Dual Skins &amp; 12 Radio Profiles</div>
+        </div>
+      </div>
+      <p>RIG 模式支持通过串口 <strong>CI-V 协议</strong> 或 <strong>JSON 网关</strong> 远程控制实体短波/UV 电台，并提供 <strong>「拟真物理面板」</strong> 与 <strong>「现代卡片视图」</strong> 双皮肤切换。</p>
+
+      <!-- 图 6：RIG 双皮肤示意图 -->
+      <figure class="diagram">
+        <svg viewBox="0 0 920 205" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, PingFang SC, Microsoft YaHei, sans-serif">
+          <rect x="0" y="0" width="920" height="205" rx="10" fill="#0b1018"/>
+          <!-- Realistic Faceplate -->
+          <rect x="18" y="18" width="520" height="168" rx="12" fill="#181c24" stroke="#475569" stroke-width="2"/>
+          <text x="34" y="38" fill="#ffbc1a" font-size="11" font-weight="800">拟真物理面板 (Realistic Faceplate) · 拉丝金属机箱</text>
+          <!-- LCD -->
+          <rect x="34" y="48" width="318" height="72" rx="7" fill="#060c12" stroke="#334155"/>
+          <text x="48" y="65" fill="#38bdf8" font-size="9.5">S9+20   PWR 50W   SWR 1.2   ALC 30%   USB</text>
+          <text x="48" y="102" fill="#4ade80" font-size="28" font-weight="800" font-family="Consolas, monospace">14.270.000</text>
+          <text x="278" y="102" fill="#64748b" font-size="12" font-family="Consolas, monospace">MHz</text>
+          <text x="48" y="114" fill="#7f8fa8" font-size="8.5" font-family="Consolas, monospace">VFO B: 14.074.000  STEP: 1kHz</text>
+          <!-- VFO flywheel -->
+          <circle cx="445" cy="108" r="56" fill="#1f2530" stroke="#64748b" stroke-width="4"/>
+          <circle cx="445" cy="108" r="42" fill="#141820" stroke="#334155" stroke-width="1.5"/>
+          <circle cx="468" cy="90" r="8" fill="#334155" stroke="#94a3b8"/>
+          <text x="445" y="113" fill="#e2e8f0" font-size="9.5" font-weight="700" text-anchor="middle">VFO 飞轮</text>
+          <!-- Rotary pots -->
+          <g transform="translate(46,142)">
+            <circle cx="14" cy="14" r="14" fill="#1e2430" stroke="#ffbc1a" stroke-width="1.5"/><line x1="14" y1="14" x2="21" y2="5" stroke="#ffbc1a" stroke-width="2"/><text x="14" y="38" fill="#94a3b8" font-size="8.5" text-anchor="middle">AF</text>
+            <circle cx="62" cy="14" r="14" fill="#1e2430" stroke="#38bdf8" stroke-width="1.5"/><line x1="62" y1="14" x2="68" y2="5" stroke="#38bdf8" stroke-width="2"/><text x="62" y="38" fill="#94a3b8" font-size="8.5" text-anchor="middle">RF</text>
+            <circle cx="110" cy="14" r="14" fill="#1e2430" stroke="#34e88a" stroke-width="1.5"/><line x1="110" y1="14" x2="104" y2="5" stroke="#34e88a" stroke-width="2"/><text x="110" y="38" fill="#94a3b8" font-size="8.5" text-anchor="middle">SQL</text>
+            <circle cx="158" cy="14" r="14" fill="#1e2430" stroke="#ff9157" stroke-width="1.5"/><line x1="158" y1="14" x2="166" y2="8" stroke="#ff9157" stroke-width="2"/><text x="158" y="38" fill="#94a3b8" font-size="8.5" text-anchor="middle">PWR</text>
+          </g>
+          <rect x="234" y="138" width="118" height="32" rx="7" fill="#ff453a"/>
+          <text x="293" y="158" fill="#fff" font-size="11" font-weight="800" text-anchor="middle">CI-V 软 PTT</text>
+
+          <!-- Modern Card -->
+          <rect x="556" y="18" width="346" height="168" rx="12" fill="#131c29" stroke="#2d3c52" stroke-width="1.5"/>
+          <text x="574" y="38" fill="#5bc0ff" font-size="11" font-weight="800">现代卡片视图 (Modern Card)</text>
+          <text x="574" y="64" fill="#94a3b8" font-size="9.5">IC-7300 · HF+6m 100W · 12 波段直达</text>
+          <text x="574" y="92" fill="#e2e8f0" font-size="22" font-weight="800" font-family="Consolas, monospace">14.270.000 MHz</text>
+          <text x="884" y="64" fill="#ffb347" font-size="9.5" text-anchor="end">NRL 互联 freq</text>
+          <text x="884" y="82" fill="#5bc0ff" font-size="9.5" text-anchor="end">FMO 频率靠右</text>
+          <text x="884" y="100" fill="#2ee8c8" font-size="9.5" text-anchor="end">DMR 信息靠右</text>
+          <rect x="574" y="114" width="310" height="54" rx="8" fill="#0d131d" stroke="#243044"/>
+          <text x="588" y="136" fill="#cbd5e1" font-size="10">160m · 80m · 40m · 30m · 20m · 17m · 15m · 12m · 10m · 6m · 2m · 70cm</text>
+          <text x="588" y="156" fill="#7f8fa8" font-size="9.5">LSB | USB | AM | CW | RTTY | FM · 支持 HEX 指令监视台</text>
+        </svg>
+        <figcaption>图 6：RIG 电台拟真物理面板（飞轮/旋钮/LED 仪表）与现代卡片双皮肤对比</figcaption>
+      </figure>
+
+      <h3>内置电台机型与 CI-V 参数清单</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>品牌 / 机型</th><th>默认 CI-V 地址</th><th>默认频率 / 功率</th><th>软 PTT</th><th>天调 (ATU)</th><th>滤波器</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Icom IC-718</strong></td><td><code>0x5E</code></td><td>7.050 MHz / 100W</td><td>硬件 PTT</td><td>—</td><td>—</td></tr>
+            <tr><td><strong>Icom IC-7300</strong></td><td><code>0x94</code></td><td>14.270 MHz / 100W</td><td>✓ CI-V</td><td>✓</td><td>✓</td></tr>
+            <tr><td><strong>Icom IC-705</strong></td><td><code>0xA4</code></td><td>438.500 MHz / 10W QRP</td><td>✓ CI-V</td><td>✓</td><td>✓</td></tr>
+            <tr><td><strong>Icom IC-7100</strong></td><td><code>0x88</code></td><td>145.000 MHz / 100W</td><td>✓ CI-V</td><td>—</td><td>✓</td></tr>
+            <tr><td><strong>Icom IC-7610</strong></td><td><code>0x98</code></td><td>14.074 MHz / 100W</td><td>✓ CI-V</td><td>✓</td><td>✓</td></tr>
+            <tr><td><strong>Icom IC-9700</strong></td><td><code>0xA2</code></td><td>145.500 MHz / 100W</td><td>✓ CI-V</td><td>—</td><td>✓</td></tr>
+            <tr><td><strong>Icom IC-7000</strong></td><td><code>0x70</code></td><td>7.050 MHz / 100W</td><td>✓ CI-V</td><td>—</td><td>✓</td></tr>
+            <tr><td><strong>Icom IC-7200</strong></td><td><code>0x76</code></td><td>7.050 MHz / 100W</td><td>✓ CI-V</td><td>—</td><td>✓</td></tr>
+            <tr><td><strong>Icom IC-746PRO</strong></td><td><code>0x66</code></td><td>14.270 MHz / 100W</td><td>✓ CI-V</td><td>✓</td><td>✓</td></tr>
+            <tr><td><strong>Icom IC-756PROIII</strong></td><td><code>0x6E</code></td><td>14.270 MHz / 100W</td><td>✓ CI-V</td><td>✓</td><td>✓</td></tr>
+            <tr><td><strong>Icom IC-706MKIIG</strong></td><td><code>0x58</code></td><td>7.050 MHz / 100W</td><td>硬件 PTT</td><td>—</td><td>—</td></tr>
+            <tr><td><strong>Yaesu FT-891 / 网关</strong></td><td>JSON 网关</td><td>7.050 MHz / 100W</td><td>✓ 网关 PTT</td><td>—</td><td>—</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p><strong>操作技巧</strong>：拟真面板上可按住鼠标拖动 <strong>VFO 飞轮</strong> 连续调谐（步进 <code>1kHz / 10kHz / 100kHz / 1MHz</code>），也可上下拖动各圆形旋钮调节音量/增益/静噪/发射功率；无实体电台时可开启 <strong>演示模式 (Demo PTT)</strong> 体验全部仪表动画。</p>
+    </section>
+
+    <!-- ==================== CH 08 ==================== -->
+    <section class="chapter" id="ch8">
+      <div class="ch-header">
+        <span class="ch-num wall">08</span>
+        <div>
+          <h2>WALL 多模监控大屏指南</h2>
+          <div class="ch-sub">Multi-Mode Live Dashboard, Fixed-Slot Rooms &amp; Selective Listening</div>
+        </div>
+      </div>
+      <p><strong>WALL（大屏）</strong> 位于左侧导航「电台」下方，是全局态势总览与多房间并发监听中心。顶部配备 WALL 专属的 <strong>音量 dB 表与频谱/瀑布图</strong>。</p>
+
+      <!-- 图 7：WALL 布局与固定槽位图解 -->
+      <figure class="diagram">
+        <svg viewBox="0 0 920 220" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, PingFang SC, Microsoft YaHei, sans-serif">
+          <rect x="0" y="0" width="920" height="220" rx="10" fill="#0b1018"/>
+          <!-- Toolbar -->
+          <rect x="18" y="14" width="884" height="32" rx="7" fill="#0f1d18" stroke="#34e88a"/>
+          <text x="32" y="34" fill="#34e88a" font-size="11" font-weight="800">WALL 多模监控大屏 · 独立 dB 表 &amp; 频谱</text>
+          <rect x="650" y="20" width="70" height="20" rx="5" fill="#18362a" stroke="#34e88a"/><text x="685" y="34" fill="#34e88a" font-size="9.5" text-anchor="middle">全选收听</text>
+          <rect x="728" y="20" width="70" height="20" rx="5" fill="#1e293b" stroke="#64748b"/><text x="763" y="34" fill="#cbd5e1" font-size="9.5" text-anchor="middle">全部取消</text>
+          <rect x="806" y="20" width="84" height="20" rx="5" fill="#2c2411" stroke="#ffd36a"/><text x="848" y="34" fill="#ffd36a" font-size="9.5" text-anchor="middle">静音大屏</text>
+
+          <!-- Top Multi-mode cards -->
+          <rect x="18" y="56" width="286" height="58" rx="9" fill="#0c1d22" stroke="#2ee8c8"/>
+          <text x="32" y="76" fill="#2ee8c8" font-size="10.5" font-weight="700">DMR TS1 (已连接时置顶)</text>
+          <text x="32" y="96" fill="#cbd5e1" font-size="10">TG 91 · 来话 TA1HNA</text>
+
+          <rect x="317" y="56" width="286" height="58" rx="9" fill="#0c1d22" stroke="#2ee8c8"/>
+          <text x="331" y="76" fill="#2ee8c8" font-size="10.5" font-weight="700">DMR TS2 (已连接时置顶)</text>
+          <text x="331" y="96" fill="#7f8fa8" font-size="10">TG 46001 · 待机守候</text>
+
+          <rect x="616" y="56" width="286" height="58" rx="9" fill="#0f1a2a" stroke="#5bc0ff"/>
+          <text x="630" y="76" fill="#5bc0ff" font-size="10.5" font-weight="700">FMO 通话卡 (已连接时置顶)</text>
+          <text x="630" y="96" fill="#cbd5e1" font-size="10">服务器名 · 来话呼号实时同步</text>
+
+          <!-- NRL Fixed Slot Grid -->
+          <rect x="18" y="126" width="212" height="76" rx="9" fill="#13261d" stroke="#34e88a" stroke-width="1.8"/>
+          <text x="30" y="146" fill="#34e88a" font-size="10.5" font-weight="800">槽位 #1 · 1254 音乐房 (收听中)</text>
+          <text x="30" y="166" fill="#e2e8f0" font-size="10">BA4TMI-250 正在发言</text>
+          <text x="30" y="187" fill="#ffd36a" font-size="9">锁定槽位：点收听不位移不消失</text>
+
+          <rect x="242" y="126" width="212" height="76" rx="9" fill="#141b26" stroke="#2b3a50"/>
+          <text x="254" y="146" fill="#e2e8f0" font-size="10.5" font-weight="700">槽位 #2 · 1000 应急指挥</text>
+          <text x="254" y="166" fill="#7f8fa8" font-size="10">悬停显示 [收听] [加入]</text>
+
+          <rect x="466" y="126" width="212" height="76" rx="9" fill="#141b26" stroke="#2b3a50"/>
+          <text x="478" y="146" fill="#e2e8f0" font-size="10.5" font-weight="700">槽位 #3 · 2048 华东中继</text>
+          <text x="478" y="166" fill="#7f8fa8" font-size="10">活跃房间自动填补空槽位</text>
+
+          <rect x="690" y="126" width="212" height="76" rx="9" fill="#0f151e" stroke="#2b3a50" stroke-dasharray="5 4"/>
+          <text x="796" y="160" fill="#64748b" font-size="10.5" text-anchor="middle">空槽位 #4</text>
+          <text x="796" y="178" fill="#475569" font-size="9" text-anchor="middle">新活跃房间到来时填入此处</text>
+        </svg>
+        <figcaption>图 7：WALL 多模监控大屏布局（前排 DMR/FMO + 后排 NRL 固定槽位不漂移网格）</figcaption>
+      </figure>
+
+      <ul>
+        <li><strong>前排汇总</strong>：若 FMO 或 DMR 已连接服务器，WALL 大屏会自动将 <strong>DMR TS1、TS2 及 FMO 通话卡片</strong> 放在最上方优先展示，一屏掌握所有模式语音态势。</li>
+        <li><strong>固定槽位不漂移</strong>：点击某个活跃房间的「收听」后，该房间卡片<strong>不会消失、位置也不会跳变</strong>；新出现的活跃房间只会寻找空位填充，方便长期盯屏值守。</li>
+        <li><strong>悬停收听与加入</strong>：鼠标悬停卡片即可点击 <strong>「收听」</strong>（通过 WebSocket 混音收听 G.711 A-law 8 kHz 语音）或 <strong>「加入」</strong>（已登录用户一键切换主 NRL 会话至该房间）。</li>
+        <li><strong>快捷批量控制</strong>：顶部提供 <strong>「全选」</strong> 与 <strong>「全部取消」</strong> 快捷按钮，底部全局状态条在大屏有语音输出时还会出现 <strong>「静音大屏」</strong> 一键消音按钮。</li>
+      </ul>
+    </section>
+
+    <!-- ==================== CH 09 ==================== -->
+    <section class="chapter" id="ch9">
+      <div class="ch-header">
+        <span class="ch-num serial">09</span>
+        <div>
+          <h2>COM 串口透传模式指南</h2>
+          <div class="ch-sub">Physical Serial Port ↔ NRL2 Type 12 Bidirectional Data Tunnel</div>
+        </div>
+      </div>
+      <p><strong>COM 串口透传</strong> 已独立为左侧导航工作台，将本地物理串口（USB 转 TTL / RS-232 / 节点控制板）与 NRL 链路（<strong>Type 12 数据帧</strong>）进行双向实时透传。</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>参数</th><th>可选值 / 说明</th></tr></thead>
+          <tbody>
+            <tr><td><strong>串口端口</strong></td><td>自动枚举系统 COM / <code>/dev/tty*</code> 端口，也支持手动输入路径</td></tr>
+            <tr><td><strong>波特率 (Baud)</strong></td><td><code>1200 / 2400 / 4800 / 9600 / 19200 / 38400 / 57600 / 115200</code></td></tr>
+            <tr><td><strong>数据位 / 校验 / 停止位</strong></td><td>5 / 6 / 7 / 8 数据位 · 无 / 奇 / 偶校验 · 1 / 2 停止位 · 可选流控</td></tr>
+            <tr><td><strong>监控与调试</strong></td><td>实时显示运行状态、RX/TX 字节计数器、HEX 与 ASCII 双格式帧监视、手动发送自定义数据帧</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout tip">
+        <div class="callout-title">💡 使用前提</div>
+        请先在 NRL 模式连接到目标服务器与群组，再在 COM 页面点击「启动透传」。若提示“端口被占用”，请确认串口调试助手、RIG 控制或其他软件未占用同一串口。
+      </div>
+    </section>
+
+    <!-- ==================== CH 10 ==================== -->
+    <section class="chapter" id="ch10">
+      <div class="ch-header">
+        <span class="ch-num">10</span>
+        <div>
+          <h2>PTT 悬浮窗与频谱瀑布图</h2>
+          <div class="ch-sub">Hybrid PTT Logic, Standalone Floating PTT, 6 Spectrum Styles &amp; 3D Waterfall</div>
+        </div>
+      </div>
+      <!-- 图 2：混合 PTT 时序图 -->
+      <figure class="diagram">
+        <svg viewBox="0 0 920 175" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, PingFang SC, Microsoft YaHei, sans-serif">
+          <rect x="0" y="0" width="920" height="175" rx="10" fill="#0b1018"/>
+          <!-- Case 1: Short Tap Toggle -->
+          <text x="24" y="34" fill="#32e67a" font-size="11.5" font-weight="800">场景 A：轻按锁定发射（点击时长 &lt; 400 ms）</text>
+          <line x1="24" y1="62" x2="880" y2="62" stroke="#263245" stroke-width="2"/>
+          <rect x="80" y="46" width="54" height="32" rx="6" fill="#ff9157"/>
+          <text x="107" y="66" fill="#0b1018" font-size="10" font-weight="800" text-anchor="middle">按下</text>
+          <rect x="134" y="51" width="320" height="22" rx="5" fill="rgba(255,69,58,.28)" stroke="#ff453a"/>
+          <text x="294" y="66" fill="#ff9e98" font-size="10" font-weight="700" text-anchor="middle">TX 持续锁定发射中（松手不停止）</text>
+          <rect x="454" y="46" width="68" height="32" rx="6" fill="#38bdf8"/>
+          <text x="488" y="66" fill="#0b1018" font-size="10" font-weight="800" text-anchor="middle">再次单击</text>
+          <text x="542" y="66" fill="#94a3b8" font-size="10.5">→ 立即停止发射并回到守候</text>
+          <text x="107" y="92" fill="#7f8fa8" font-size="9" text-anchor="middle">&lt; 400ms 松开</text>
+
+          <!-- Case 2: Long Press -->
+          <text x="24" y="122" fill="#5bc0ff" font-size="11.5" font-weight="800">场景 B：长按对讲发射（按住时长 ≥ 400 ms）</text>
+          <line x1="24" y1="148" x2="880" y2="148" stroke="#263245" stroke-width="2"/>
+          <rect x="80" y="132" width="320" height="32" rx="6" fill="#ff453a"/>
+          <text x="240" y="152" fill="#fff" font-size="10.5" font-weight="800" text-anchor="middle">持续按住发射 (Hold ≥ 400 ms)</text>
+          <rect x="400" y="132" width="58" height="32" rx="6" fill="#1e293b" stroke="#64748b"/>
+          <text x="429" y="152" fill="#cbd5e1" font-size="10" font-weight="700" text-anchor="middle">松开</text>
+          <text x="478" y="152" fill="#94a3b8" font-size="10.5">→ 松手即停发射 · 全模式 &amp; PTT 悬浮窗一致支持</text>
+        </svg>
+        <figcaption>图 2：GPUI 桌面端混合 PTT（400 ms 判定阈值）操作逻辑示意图</figcaption>
+      </figure>
+
+      <h3>独立全屏可拖动 PTT 悬浮窗</h3>
+      <p>点击左侧导航 <strong>「PTT 悬浮」</strong> 可弹出完全独立的系统级小窗口（非主窗口内嵌图层），可在多显示器与全屏幕范围内自由拖动并始终便于操作。悬浮窗按钮同样支持<strong>轻按锁定 / 再次单击停止 / 长按松开停止</strong>。</p>
+
+      <h3>6 种实时音频频谱/波形与彩色渐变 3D 瀑布图</h3>
+      <!-- 图 8：6 种频谱对比图 -->
+      <figure class="diagram">
+        <svg viewBox="0 0 920 190" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, PingFang SC, Microsoft YaHei, sans-serif">
+          <rect x="0" y="0" width="920" height="190" rx="10" fill="#0b1018"/>
+          <defs>
+            <linearGradient id="wfGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#0284c7"/><stop offset="35%" stop-color="#22d3ee"/>
+              <stop offset="65%" stop-color="#facc15"/><stop offset="100%" stop-color="#ef4444"/>
+            </linearGradient>
+            <linearGradient id="wf3d" x1="0" y1="1" x2="0" y2="0">
+              <stop offset="0%" stop-color="#06b6d4"/><stop offset="50%" stop-color="#fde047"/><stop offset="100%" stop-color="#ef4444"/>
+            </linearGradient>
+          </defs>
+          <!-- 1 Bars -->
+          <rect x="16" y="18" width="136" height="122" rx="8" fill="#060c14" stroke="#263245"/>
+          <g fill="#38bdf8">
+            <rect x="28" y="96" width="9" height="30" rx="1"/><rect x="42" y="72" width="9" height="54" rx="1"/>
+            <rect x="56" y="54" width="9" height="72" rx="1" fill="#34e88a"/><rect x="70" y="64" width="9" height="62" rx="1"/>
+            <rect x="84" y="42" width="9" height="84" rx="1" fill="#facc15"/><rect x="98" y="68" width="9" height="58" rx="1"/>
+            <rect x="112" y="88" width="9" height="38" rx="1"/><rect x="126" y="102" width="9" height="24" rx="1"/>
+          </g>
+          <text x="84" y="162" fill="#e2e8f0" font-size="11" font-weight="700" text-anchor="middle">1. 柱状 (Bars)</text>
+          <!-- 2 Mirror -->
+          <rect x="166" y="18" width="136" height="122" rx="8" fill="#060c14" stroke="#263245"/>
+          <g fill="#2dd4bf">
+            <rect x="178" y="66" width="8" height="28" rx="2"/><rect x="192" y="52" width="8" height="56" rx="2"/>
+            <rect x="206" y="40" width="8" height="80" rx="2"/><rect x="220" y="58" width="8" height="44" rx="2"/>
+            <rect x="234" y="44" width="8" height="72" rx="2"/><rect x="248" y="62" width="8" height="36" rx="2"/>
+            <rect x="262" y="50" width="8" height="60" rx="2"/><rect x="276" y="68" width="8" height="24" rx="2"/>
+          </g>
+          <text x="234" y="162" fill="#e2e8f0" font-size="11" font-weight="700" text-anchor="middle">2. 镜像 (Mirror)</text>
+          <!-- 3 LED -->
+          <rect x="316" y="18" width="136" height="122" rx="8" fill="#060c14" stroke="#263245"/>
+          <g>
+            <rect x="330" y="114" width="14" height="6" rx="1" fill="#32e67a"/><rect x="330" y="104" width="14" height="6" rx="1" fill="#32e67a"/><rect x="330" y="94" width="14" height="6" rx="1" fill="#32e67a"/>
+            <rect x="352" y="114" width="14" height="6" rx="1" fill="#32e67a"/><rect x="352" y="104" width="14" height="6" rx="1" fill="#32e67a"/><rect x="352" y="94" width="14" height="6" rx="1" fill="#facc15"/><rect x="352" y="84" width="14" height="6" rx="1" fill="#facc15"/>
+            <rect x="374" y="114" width="14" height="6" rx="1" fill="#32e67a"/><rect x="374" y="104" width="14" height="6" rx="1" fill="#32e67a"/><rect x="374" y="94" width="14" height="6" rx="1" fill="#facc15"/><rect x="374" y="84" width="14" height="6" rx="1" fill="#facc15"/><rect x="374" y="74" width="14" height="6" rx="1" fill="#ff453a"/>
+            <rect x="396" y="114" width="14" height="6" rx="1" fill="#32e67a"/><rect x="396" y="104" width="14" height="6" rx="1" fill="#32e67a"/><rect x="396" y="94" width="14" height="6" rx="1" fill="#facc15"/>
+            <rect x="418" y="114" width="14" height="6" rx="1" fill="#32e67a"/><rect x="418" y="104" width="14" height="6" rx="1" fill="#32e67a"/>
+          </g>
+          <text x="384" y="162" fill="#e2e8f0" font-size="11" font-weight="700" text-anchor="middle">3. LED 分段</text>
+          <!-- 4 Curve -->
+          <rect x="466" y="18" width="136" height="122" rx="8" fill="#060c14" stroke="#263245"/>
+          <path d="M 476 112 Q 498 52 518 82 T 556 46 T 592 98" fill="none" stroke="#5bc0ff" stroke-width="2.6"/>
+          <path d="M 476 112 Q 498 52 518 82 T 556 46 T 592 98 L 592 128 L 476 128 Z" fill="rgba(91,192,255,.18)"/>
+          <text x="534" y="162" fill="#e2e8f0" font-size="11" font-weight="700" text-anchor="middle">4. 曲线 (Curve)</text>
+          <!-- 5 Waterfall -->
+          <rect x="616" y="18" width="136" height="122" rx="8" fill="#060c14" stroke="#263245"/>
+          <rect x="626" y="32" width="116" height="14" fill="url(#wfGrad)" opacity=".95"/>
+          <rect x="626" y="48" width="116" height="14" fill="url(#wfGrad)" opacity=".78"/>
+          <rect x="626" y="64" width="116" height="14" fill="url(#wfGrad)" opacity=".60"/>
+          <rect x="626" y="80" width="116" height="14" fill="url(#wfGrad)" opacity=".45"/>
+          <rect x="626" y="96" width="116" height="14" fill="url(#wfGrad)" opacity=".30"/>
+          <rect x="626" y="112" width="116" height="14" fill="url(#wfGrad)" opacity=".18"/>
+          <text x="684" y="162" fill="#e2e8f0" font-size="11" font-weight="700" text-anchor="middle">5. 2D 瀑布图</text>
+          <!-- 6 3D Waterfall -->
+          <rect x="766" y="18" width="138" height="122" rx="8" fill="#05080d" stroke="#ff9157"/>
+          <g fill="none" stroke="url(#wf3d)" stroke-width="1.3">
+            <path d="M 796 52 Q 820 34 842 46 T 888 42"/>
+            <path d="M 790 65 Q 816 44 838 58 T 884 54"/>
+            <path d="M 784 78 Q 812 54 836 72 T 880 68"/>
+            <path d="M 778 92 Q 808 66 832 86 T 876 82"/>
+            <path d="M 774 106 Q 804 78 828 100 T 872 96"/>
+            <path d="M 772 120 Q 800 92 824 114 T 868 110"/>
+          </g>
+          <text x="835" y="162" fill="#ff9157" font-size="11" font-weight="700" text-anchor="middle">6. 彩色渐变 3D 瀑布</text>
+          <text x="460" y="180" fill="#94a3b8" font-size="9.8" text-anchor="middle">NRL / FMO / DMR / WALL 顶部均内置独立 dB 表与频谱 · 点击「↗弹出」打开各自独立大屏窗口（时间方向从前往后 · VSync 同步）</text>
+        </svg>
+        <figcaption>图 8：6 种实时频谱与 3D 渐变瀑布图对比（顶部一键切换 · 支持各模式独立弹出大屏窗口）</figcaption>
+      </figure>
+    </section>
+
+    <!-- ==================== CH 11 ==================== -->
+    <section class="chapter" id="ch11">
+      <div class="ch-header">
+        <span class="ch-num">11</span>
+        <div>
+          <h2>通话记录与录音管理</h2>
+          <div class="ch-sub">Unified Call + Recording Entries, Inline Playback &amp; Cleanup</div>
+        </div>
+      </div>
+      <p>v0.3.0 将<strong>通话记录与录音合并为同一条统一卡片</strong>，告别重复拆分显示：</p>
+      <ul>
+        <li><strong>完整元数据</strong>：每条记录集中展示模式标签、方向（接收/发射）、对方呼号、DMR ID/姓名（DMR 模式）、QTH 与设备型号（NRL/DMR）、音频编码徽章（颜色语义区分）、通话时长、录音文件大小、抖动与丢包（DMR）。</li>
+        <li><strong>悬停播放与删除</strong>：播放（<code>▶</code>）与单条删除按钮在<strong>鼠标悬停</strong>于记录卡片时显示，支持内联波形条试听。</li>
+        <li><strong>录音设置（「设置 → 录音」）</strong>：支持一键启用/关闭自动通话录音、自定义保存根目录、一键打开本地录音目录以及 <strong>清空全部记录</strong>。</li>
+      </ul>
+    </section>
+
+    <!-- ==================== CH 12 ==================== -->
+    <section class="chapter" id="ch12">
+      <div class="ch-header">
+        <span class="ch-num">12</span>
+        <div>
+          <h2>音频设备、蓝牙与声学处理</h2>
+          <div class="ch-sub">Hot-Switch Input/Output, Bluetooth HFP/A2DP, AEC, RNNoise &amp; Jitter Buffer</div>
+        </div>
+      </div>
+
+      <!-- 图 9：音频与串口架构图 -->
+      <figure class="diagram">
+        <svg viewBox="0 0 920 190" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, PingFang SC, Microsoft YaHei, sans-serif">
+          <rect x="0" y="0" width="920" height="190" rx="10" fill="#0b1018"/>
+          <defs>
+            <marker id="arrAud" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#32e67a"/>
+            </marker>
+          </defs>
+          <!-- Input -->
+          <rect x="18" y="24" width="188" height="64" rx="9" fill="#132234" stroke="#5bc0ff"/>
+          <text x="112" y="47" fill="#5bc0ff" font-size="11" font-weight="800" text-anchor="middle">输入设备 (麦克风 / 蓝牙)</text>
+          <text x="112" y="65" fill="#cbd5e1" font-size="9.2" text-anchor="middle">系统默认 → WASAPI / VoiceProc AEC</text>
+          <text x="112" y="79" fill="#ffd36a" font-size="9" text-anchor="middle">指定设备 → cpal 直连采集</text>
+
+          <line x1="206" y1="56" x2="246" y2="56" stroke="#32e67a" stroke-width="1.6" marker-end="url(#arrAud)"/>
+
+          <!-- DSP -->
+          <rect x="252" y="24" width="196" height="64" rx="9" fill="#152420" stroke="#32e67a"/>
+          <text x="350" y="47" fill="#32e67a" font-size="11" font-weight="800" text-anchor="middle">DSP 声学链路</text>
+          <text x="350" y="65" fill="#e2e8f0" font-size="9.5" text-anchor="middle">RNNoise 降噪 · AGC · 8k/16k 重采样</text>
+          <text x="350" y="79" fill="#94a3b8" font-size="9" text-anchor="middle">可调 Jitter Buffer 抗网络抖动</text>
+
+          <line x1="448" y1="56" x2="488" y2="56" stroke="#32e67a" stroke-width="1.6" marker-end="url(#arrAud)"/>
+
+          <!-- Output -->
+          <rect x="494" y="24" width="188" height="64" rx="9" fill="#132234" stroke="#5bc0ff"/>
+          <text x="588" y="47" fill="#5bc0ff" font-size="11" font-weight="800" text-anchor="middle">输出设备 (扬声器 / 蓝牙)</text>
+          <text x="588" y="65" fill="#cbd5e1" font-size="9.2" text-anchor="middle">优先原生 8kHz，不支持自动重采样</text>
+          <text x="588" y="79" fill="#32e67a" font-size="9" text-anchor="middle">切换后实时热重启全部音频流</text>
+
+          <!-- Bluetooth note -->
+          <rect x="702" y="24" width="200" height="64" rx="9" fill="#1e1b2d" stroke="#a78bfa"/>
+          <text x="802" y="47" fill="#a78bfa" font-size="11" font-weight="800" text-anchor="middle">蓝牙耳机配置识别</text>
+          <text x="802" y="65" fill="#32e67a" font-size="9.3" text-anchor="middle">HFP / Hands-Free：支持双向对讲</text>
+          <text x="802" y="79" fill="#ffd36a" font-size="9.3" text-anchor="middle">A2DP / Stereo：仅高音质收听</text>
+
+          <!-- Serial Tunnel -->
+          <rect x="18" y="112" width="884" height="60" rx="9" fill="#171326" stroke="#a78bfa" stroke-width="1.4"/>
+          <text x="36" y="136" fill="#a78bfa" font-size="11" font-weight="800">COM 物理串口透传链路</text>
+          <text x="36" y="156" fill="#cbd5e1" font-size="10">本地设备 (COMx / /dev/ttyUSB0)  ⇄  波特率 1200–115200  ⇄  NRL2 Type 12 帧  ⇄  远端电台 / 控制器（双向透传）</text>
+        </svg>
+        <figcaption>图 9：音频设备热切换、蓝牙 HFP/A2DP 识别、系统级 AEC 及串口双向透传链路图</figcaption>
+      </figure>
+
+      <ul>
+        <li><strong>设备选择（「设置 → 音频」）</strong>：实时枚举全部输入/输出设备并标注蓝牙配置文件（<code>HFP</code> / <code>A2DP</code>）。切换设备后会自动热重启所有音频流（包含监控大屏混音与录音回放），无需重启客户端。</li>
+        <li><strong>蓝牙耳机建议</strong>：若使用蓝牙耳机同时发射和接收，请优先选择带 <strong>Hands-Free / HFP</strong> 标记的设备；<code>Stereo / A2DP</code> 仅适合单向收听。</li>
+        <li><strong>回声消除 (AEC) 触发规则</strong>：输入设备保持<strong>「系统默认」</strong>时，Windows 自动启用 <strong>WASAPI AEC</strong>、macOS 自动启用 <strong>VoiceProcessingIO</strong>；若手动指定某个特定麦克风，则会切换为 <code>cpal</code> 直连该设备以尊重您的设备选择。</li>
+        <li><strong>抖动缓冲 (Jitter Buffer)</strong>：弱网/移动热点环境下可适当增大缓冲帧数以降低断音卡顿，优质有线网络可调小以追求极致低延迟。</li>
+      </ul>
+    </section>
+
+    <!-- ==================== CH 13 ==================== -->
+    <section class="chapter" id="ch13">
+      <div class="ch-header">
+        <span class="ch-num">13</span>
+        <div>
+          <h2>12 套主题配色与双语切换</h2>
+          <div class="ch-sub">Per-Mode Theme Presets, Semantic RX &amp; Codec Colors, Bilingual UI</div>
+        </div>
+      </div>
+      <p>点击左侧导航 <strong>「主题」</strong>，可为当前所在模式<strong>独立选择</strong>配色主题（自动持久化保存），共有 <strong>6 套深色、3 套浅色、3 套亮色</strong> 共 12 套预设。</p>
+
+      <!-- 图 10：12 套主题与色标矩阵 -->
+      <figure class="diagram">
+        <svg viewBox="0 0 920 235" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, PingFang SC, Microsoft YaHei, sans-serif">
+          <rect x="0" y="0" width="920" height="235" rx="10" fill="#0b1018"/>
+          <text x="20" y="26" fill="#94a3b8" font-size="10.5" font-weight="700">深色系 (Dark · 6 套 — 默认按模式区分)</text>
+          <g font-size="9.5" text-anchor="middle">
+            <rect x="20" y="34" width="140" height="44" rx="7" fill="#1d1611" stroke="#ff9157" stroke-width="1.6"/><circle cx="38" cy="56" r="8" fill="#ff9157"/><text x="102" y="53" fill="#fff" font-weight="700">暖黑曜琥珀</text><text x="102" y="67" fill="#94a3b8" font-size="8.5">NRL 默认</text>
+            <rect x="168" y="34" width="140" height="44" rx="7" fill="#0e1e19" stroke="#34e88a" stroke-width="1.6"/><circle cx="186" cy="56" r="8" fill="#34e88a"/><text x="250" y="53" fill="#fff" font-weight="700">深林翡翠墨</text><text x="250" y="67" fill="#94a3b8" font-size="8.5">WALL 默认</text>
+            <rect x="316" y="34" width="140" height="44" rx="7" fill="#0f1a2a" stroke="#5bc0ff" stroke-width="1.6"/><circle cx="334" cy="56" r="8" fill="#5bc0ff"/><text x="398" y="53" fill="#fff" font-weight="700">深海星蓝</text><text x="398" y="67" fill="#94a3b8" font-size="8.5">FMO 默认</text>
+            <rect x="464" y="34" width="140" height="44" rx="7" fill="#0c1d22" stroke="#2dd4bf" stroke-width="1.6"/><circle cx="482" cy="56" r="8" fill="#2dd4bf"/><text x="546" y="53" fill="#fff" font-weight="700">极光青黛</text><text x="546" y="67" fill="#94a3b8" font-size="8.5">DMR 默认</text>
+            <rect x="612" y="34" width="140" height="44" rx="7" fill="#1b1914" stroke="#ffbc1a" stroke-width="1.6"/><circle cx="630" cy="56" r="8" fill="#ffbc1a"/><text x="694" y="53" fill="#fff" font-weight="700">钨钢暖炭</text><text x="694" y="67" fill="#94a3b8" font-size="8.5">RIG 默认</text>
+            <rect x="760" y="34" width="140" height="44" rx="7" fill="#171226" stroke="#a78bfa" stroke-width="1.6"/><circle cx="778" cy="56" r="8" fill="#a78bfa"/><text x="842" y="53" fill="#fff" font-weight="700">星云靛紫</text><text x="842" y="67" fill="#94a3b8" font-size="8.5">COM 默认</text>
+          </g>
+          <text x="20" y="102" fill="#94a3b8" font-size="10.5" font-weight="700">浅色系 (Soft Light · 3 套) &amp; 亮色系 (Bright Vivid · 3 套)</text>
+          <g font-size="9.5" text-anchor="middle">
+            <rect x="20" y="110" width="140" height="40" rx="7" fill="#ffffff" stroke="#0284c7" stroke-width="1.6"/><circle cx="38" cy="130" r="8" fill="#0284c7"/><text x="102" y="134" fill="#0f172a" font-weight="700">晨雾瓷白</text>
+            <rect x="168" y="110" width="140" height="40" rx="7" fill="#fffdf8" stroke="#d95b14" stroke-width="1.6"/><circle cx="186" cy="130" r="8" fill="#d95b14"/><text x="250" y="134" fill="#0f172a" font-weight="700">暖米宣纸</text>
+            <rect x="316" y="110" width="140" height="40" rx="7" fill="#f8fffc" stroke="#059669" stroke-width="1.6"/><circle cx="334" cy="130" r="8" fill="#059669"/><text x="398" y="134" fill="#0f172a" font-weight="700">薄荷浅青</text>
+            <rect x="464" y="110" width="140" height="40" rx="7" fill="#f0f8ff" stroke="#0284c7" stroke-width="1.6"/><circle cx="482" cy="130" r="8" fill="#0284c7"/><text x="546" y="134" fill="#0f172a" font-weight="700">晴空亮蓝</text>
+            <rect x="612" y="110" width="140" height="40" rx="7" fill="#fff5ec" stroke="#ea580c" stroke-width="1.6"/><circle cx="630" cy="130" r="8" fill="#ea580c"/><text x="694" y="134" fill="#0f172a" font-weight="700">朝阳亮橙</text>
+            <rect x="760" y="110" width="140" height="40" rx="7" fill="#f5f0ff" stroke="#7c3aed" stroke-width="1.6"/><circle cx="778" cy="130" r="8" fill="#7c3aed"/><text x="842" y="134" fill="#0f172a" font-weight="700">薰衣草亮紫</text>
+          </g>
+          <!-- Semantic Codec & RX -->
+          <text x="20" y="176" fill="#94a3b8" font-size="10.5" font-weight="700">模式来话呼号色 &amp; 音频编码语义色标 (深色模式)</text>
+          <g font-size="10" font-weight="700" text-anchor="middle">
+            <rect x="20" y="186" width="84" height="30" rx="6" fill="rgba(255,179,71,.18)" stroke="#ffb347"/><text x="62" y="205" fill="#ffb347">NRL 来话</text>
+            <rect x="112" y="186" width="84" height="30" rx="6" fill="rgba(52,232,138,.18)" stroke="#34e88a"/><text x="154" y="205" fill="#34e88a">WALL 来话</text>
+            <rect x="204" y="186" width="84" height="30" rx="6" fill="rgba(92,200,255,.18)" stroke="#5cc8ff"/><text x="246" y="205" fill="#5cc8ff">FMO 来话</text>
+            <rect x="296" y="186" width="84" height="30" rx="6" fill="rgba(46,232,200,.18)" stroke="#2ee8c8"/><text x="338" y="205" fill="#2ee8c8">DMR 来话</text>
+            <rect x="388" y="186" width="76" height="30" rx="6" fill="rgba(255,69,58,.20)" stroke="#ff453a"/><text x="426" y="205" fill="#ff453a">TX 发射</text>
+            <rect x="488" y="186" width="76" height="30" rx="6" fill="rgba(56,189,248,.18)" stroke="#38bdf8"/><text x="526" y="205" fill="#38bdf8">OPUS</text>
+            <rect x="572" y="186" width="76" height="30" rx="6" fill="rgba(251,191,36,.18)" stroke="#fbbf24"/><text x="610" y="205" fill="#fbbf24">G.711</text>
+            <rect x="656" y="186" width="82" height="30" rx="6" fill="rgba(251,146,60,.18)" stroke="#fb923c"/><text x="697" y="205" fill="#fb923c">ADPCM</text>
+            <rect x="746" y="186" width="80" height="30" rx="6" fill="rgba(192,132,252,.18)" stroke="#c084fc"/><text x="786" y="205" fill="#c084fc">AMBE+</text>
+            <rect x="834" y="186" width="66" height="30" rx="6" fill="rgba(74,222,128,.18)" stroke="#4ade80"/><text x="867" y="205" fill="#4ade80">PCM</text>
+          </g>
+        </svg>
+        <figcaption>图 10：12 套主题配色矩阵与模式来话呼号色 / 音频编码语义色标规范</figcaption>
+      </figure>
+      <p><strong>中 / 英双语即时切换</strong>：点击左侧导航最底部的 <code>EN / 中</code> 按钮，全部界面文案与窗口标题（<code>NRL互联</code> / <code>NRL Pulse</code>）将实时切换，无需重启。</p>
+    </section>
+
+    <!-- ==================== CH 14 ==================== -->
+    <section class="chapter" id="ch14">
+      <div class="ch-header">
+        <span class="ch-num">14</span>
+        <div>
+          <h2>快捷键、FAQ 与团队鸣谢</h2>
+          <div class="ch-sub">Shortcuts, Troubleshooting FAQ &amp; NRL Team Acknowledgments</div>
+        </div>
+      </div>
+      <h3>常用快捷键速查</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>快捷键</th><th>作用说明</th></tr></thead>
+          <tbody>
+            <tr><td><kbd>Space</kbd>（可自定义）</td><td>PTT 发射触发键（按住说话 / 轻按锁定发射；弹窗打开时自动禁用防误触）</td></tr>
+            <tr><td><kbd>F1</kbd></td><td>在默认浏览器中打开本 HTML 使用与功能手册</td></tr>
+            <tr><td><kbd>Ctrl</kbd> + <kbd>Enter</kbd></td><td>NRL 调度消息快速发送</td></tr>
+            <tr><td><kbd>/</kbd>（本手册内）</td><td>快速聚焦手册顶部搜索框</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>常见故障排查 (FAQ)</h3>
+      <details class="faq" open>
+        <summary>Q1：连接成功但听不到对方声音，或对方听不到我？</summary>
+        <div class="faq-body">请依次检查：① 顶部是否处于「静音」状态，或 WALL 大屏是否开启了「静音大屏」；② 「设置 → 音频」中是否选择了正确的输入/输出设备；③ 系统麦克风隐私权限是否已授权给 <code>NRL Pulse</code>；④ 查看底部全局通话状态条确认声音来自哪个模式通道。</div>
+      </details>
+      <details class="faq">
+        <summary>Q2：蓝牙耳机只有声音没有麦克风 / 音质变差？</summary>
+        <div class="faq-body">这是蓝牙经典协议限制：<code>A2DP / Stereo</code> 仅支持高音质播放，不含麦克风；双向对讲必须切换到 <code>HFP / Hands-Free</code> 配置。可在「设置 → 音频」输入设备中选择带 HFP/Hands-Free 标识的条目。</div>
+      </details>
+      <details class="faq">
+        <summary>Q3：FMO 提示验证失败、无法连接服务器？</summary>
+        <div class="faq-body">先确认已在「设置 → FMO」登录 hamptt 自动安装证书（或完整导入 4 个 JSON 证书文件）。若某台自建服务器仍验证失败，可展开 FMO 服务器列表上方的<strong>黄色提示卡片「验证失败？服务器管理员一键接入」</strong>，请该服务器管理员执行 <code>add-root</code> 脚本将其加入 hamptt 信任体系。</div>
+      </details>
+      <details class="faq">
+        <summary>Q4：NRL 使用 hamptt 账号密码 (OIDC) 登录失败怎么办？</summary>
+        <div class="faq-body">确认该 NRL 服务器支持 hamptt 统一 OIDC 登录且账号已在 <code>hamptt.com</code> 激活；若为独立私有服务器，请切换登录窗口中的 <strong>「本服务器账号密码」</strong> 或 <strong>「Token」</strong> 标签页登录。</div>
+      </details>
+      <details class="faq">
+        <summary>Q5：DMR 已连接，但守候多个静态组时分不清对方从哪个组进来？</summary>
+        <div class="faq-body">v0.3.0 的 TS1/TS2 时隙卡片已内置动态 TG 识别：来话时卡片左上角会明确显示<strong>实际来话 TG 编号</strong>（与当前发射组并排独立显示），无需再猜测。</div>
+      </details>
+      <details class="faq">
+        <summary>Q6：macOS 打开提示“应用已损坏，无法打开”？</summary>
+        <div class="faq-body">GPUI 版本采用 ad-hoc 签名，首次打开只需在终端执行 <code>xattr -cr "/Applications/NRL Pulse.app"</code> 清除隔离属性即可正常启动。</div>
+      </details>
+      <details class="faq">
+        <summary>Q7：开启 3D 瀑布图后窗口变高或感觉吃显卡性能？</summary>
+        <div class="faq-body">顶部 3D 瀑布图已根据可用高度自适应减少时间线数量，不再拉高主窗口。若在集显/老旧设备上想更省资源，可切换为「柱状 / 曲线 / 2D 瀑布」或仅在需要观察频谱时点「↗弹出」独立大屏窗口。</div>
+      </details>
+      <details class="faq">
+        <summary>Q8：COM 串口透传启动失败，提示打开端口错误？</summary>
+        <div class="faq-body">请检查：① USB 串口线驱动已安装且端口号正确；② 没有其他串口助手、RIG 软件占用该端口；③ Linux 下当前用户需加入 <code>dialout</code> 或 <code>uucp</code> 用户组。</div>
+      </details>
+
+      <h3>NRL Team · 特别鸣谢</h3>
+      <div class="team-grid">
+        <div class="team-card"><div class="role">软件开发</div><div class="call">BH4RPN</div></div>
+        <div class="team-card"><div class="role">平台运维</div><div class="call">BG6FCS · BA4TMI</div></div>
+        <div class="team-card"><div class="role">硬件设计</div><div class="call">BH4TDV</div></div>
+        <div class="team-card"><div class="role">苹果客户端</div><div class="call">BG4QG</div></div>
+        <div class="team-card"><div class="role">安卓客户端</div><div class="call">BA4QGT · BI4UMD · BH4RPN 等</div></div>
+        <div class="team-card"><div class="role">测试验证</div><div class="call">BA4RN</div></div>
+        <div class="team-card"><div class="role">安装部署</div><div class="call">BD4RFG</div></div>
+      </div>
+      <div class="callout info">
+        <div class="callout-title">🙏 致谢</div>
+        感谢 <strong>BD4VKI、BA4QAO</strong> 以及所有参与开发、测试与反馈的业余无线电爱好者！73!<br>
+        本应用遵循 <strong>NRL21</strong> 通信协议，由 <strong>BH4RPN</strong> 设计并维护；网络中继基于 <code>nrllink</code> Go 架构，桌面端采用 Rust / GPUI 原生构建。
+      </div>
+    </section>
+
+    <div class="footer">
+      NRL 互联 (NRL Pulse) v0.3.0 · © 2024–2027 BH4RPN · NRL21 Protocol © BH4RPN · 离线完整版 HTML 手册
+    </div>
+  </main>
+</div>
+
+<script>
+(function () {
+  const html = document.documentElement;
+  const themeBtn = document.getElementById('themeBtn');
+  const savedTheme = localStorage.getItem('nrl-manual-theme');
+  if (savedTheme === 'light' || savedTheme === 'dark') {
+    html.setAttribute('data-theme', savedTheme);
+  }
+  function syncThemeBtn() {
+    const isLight = html.getAttribute('data-theme') === 'light';
+    themeBtn.textContent = isLight ? '🌙 深色' : '☀ 浅色';
+  }
+  syncThemeBtn();
+  themeBtn.addEventListener('click', () => {
+    const next = html.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+    html.setAttribute('data-theme', next);
+    localStorage.setItem('nrl-manual-theme', next);
+    syncThemeBtn();
+  });
+
+  // Mobile TOC drawer
+  const tocNav = document.getElementById('tocNav');
+  const tocToggle = document.getElementById('tocToggle');
+  tocToggle.addEventListener('click', () => tocNav.classList.toggle('open'));
+  tocNav.querySelectorAll('a').forEach(a => a.addEventListener('click', () => tocNav.classList.remove('open')));
+
+  // Scroll-spy
+  const links = Array.from(tocNav.querySelectorAll('a'));
+  const chapters = Array.from(document.querySelectorAll('section.chapter'));
+  const io = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        const id = entry.target.id;
+        links.forEach(l => l.classList.toggle('active', l.getAttribute('href') === '#' + id));
+      }
+    });
+  }, { rootMargin: '-20% 0px -65% 0px', threshold: 0 });
+  chapters.forEach(ch => io.observe(ch));
+
+  // Copy buttons
+  document.querySelectorAll('.copy-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const code = btn.closest('.code-block').querySelector('pre').innerText;
+      try {
+        await navigator.clipboard.writeText(code);
+        btn.textContent = '已复制 ✓';
+        btn.classList.add('copied');
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = code;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+        btn.textContent = '已复制 ✓';
+        btn.classList.add('copied');
+      }
+      setTimeout(() => { btn.textContent = '复制'; btn.classList.remove('copied'); }, 1800);
+    });
+  });
+
+  // Live Search
+  const searchInput = document.getElementById('searchInput');
+  const searchCount = document.getElementById('searchCount');
+  const searchClear = document.getElementById('searchClear');
+  const noResults = document.getElementById('noResults');
+
+  function runSearch() {
+    const q = searchInput.value.trim().toLowerCase();
+    searchClear.style.display = q ? 'inline-block' : 'none';
+    if (!q) {
+      chapters.forEach(ch => ch.classList.remove('hidden-by-search'));
+      links.forEach(l => (l.style.opacity = '1'));
+      searchCount.textContent = '';
+      noResults.style.display = 'none';
+      return;
+    }
+    let matched = 0;
+    chapters.forEach((ch, idx) => {
+      const hit = ch.textContent.toLowerCase().includes(q);
+      ch.classList.toggle('hidden-by-search', !hit);
+      if (links[idx]) links[idx].style.opacity = hit ? '1' : '0.35';
+      if (hit) {
+        matched++;
+        ch.querySelectorAll('details.faq').forEach(d => {
+          if (d.textContent.toLowerCase().includes(q)) d.open = true;
+        });
+      }
+    });
+    searchCount.textContent = matched + '/' + chapters.length;
+    noResults.style.display = matched === 0 ? 'block' : 'none';
+  }
+  searchInput.addEventListener('input', runSearch);
+  searchClear.addEventListener('click', () => { searchInput.value = ''; runSearch(); searchInput.focus(); });
+  document.addEventListener('keydown', e => {
+    if (e.key === '/' && document.activeElement !== searchInput) {
+      e.preventDefault();
+      searchInput.focus();
+    }
+  });
+})();
+</script>
+</body>
+</html>

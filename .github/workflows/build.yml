@@ -839,6 +839,7 @@ jobs:
           touch site/.nojekyll
           cp docs/privacy.html site/privacy.html
           cp docs/support.html site/support.html
+          cp docs/manual.html site/manual.html
           find artifacts -name "*-setup.exe" ! -name "*.sig" -exec cp {} site/download/${VERSION}/setup.exe \;
           if [ ! -f site/download/${VERSION}/setup.exe ]; then
             echo "ERROR: setup.exe not found in artifact"; exit 1
