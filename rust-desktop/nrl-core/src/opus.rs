@@ -27,14 +27,23 @@ pub struct NrlOpusEncoder {
 
 impl NrlOpusEncoder {
     pub fn new() -> Result<Self, String> {
-        let mut encoder = Encoder::new(
-            NRL_OPUS_SAMPLE_RATE,
-            opus::Channels::Mono,
-            Application::Voip,
-        )
-        .map_err(|e| e.to_string())?;
+        Self::new_with_mode(false)
+    }
+
+    /// 创建 16k Opus 编码器：
+    /// - `digital_audio = false`: VOIP / 32 kbps（人声通联默认）
+    /// - `digital_audio = true`: AUDIO / 40 kbps（WSJT-X / FT8 等窄带数字信号高保真）
+    pub fn new_with_mode(digital_audio: bool) -> Result<Self, String> {
+        let app = if digital_audio {
+            Application::Audio
+        } else {
+            Application::Voip
+        };
+        let bitrate = if digital_audio { 40_000 } else { 32_000 };
+        let mut encoder = Encoder::new(NRL_OPUS_SAMPLE_RATE, opus::Channels::Mono, app)
+            .map_err(|e| e.to_string())?;
         encoder
-            .set_bitrate(opus::Bitrate::Bits(32_000))
+            .set_bitrate(opus::Bitrate::Bits(bitrate))
             .map_err(|e| e.to_string())?;
         encoder.set_vbr(true).map_err(|e| e.to_string())?;
         encoder.set_complexity(10).map_err(|e| e.to_string())?;

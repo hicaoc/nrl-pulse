@@ -109,9 +109,21 @@ impl UdpSession {
         config: &RuntimeConfig,
         data: Vec<u8>,
     ) -> Result<(), String> {
-        self.send_packet(NrlPacket::serial_tunnel(
+        self.send_serial_tunnel_ext(config, 0, 0, data).await
+    }
+
+    pub async fn send_serial_tunnel_ext(
+        &self,
+        config: &RuntimeConfig,
+        sub_channel: u8,
+        ctrl_bits: u8,
+        data: Vec<u8>,
+    ) -> Result<(), String> {
+        self.send_packet(NrlPacket::serial_tunnel_ext(
             &config.callsign,
             config.ssid,
+            sub_channel,
+            ctrl_bits,
             data,
         ))
         .await
@@ -374,9 +386,9 @@ async fn handle_packet(
             runtime
                 .note_remote_activity(&packet.callsign_string(), packet.ssid, "online")
                 .await;
-            let _ = app.emit("rig://com-rx", packet.data.clone());
-            runtime.write_serial_tunnel_data(&packet.data).await;
-            runtime.throttled_emit_snapshot(app).await;
+            runtime
+                .handle_incoming_type12(app, packet.sub_channel, packet.ctrl_bits, &packet.data)
+                .await;
         }
         _ => {
             runtime

@@ -11,6 +11,115 @@ pub struct SerialTunnelSnapshot {
     pub rx_bytes: u64,
     pub tx_bytes: u64,
     pub last_error: String,
+    #[serde(default)]
+    pub endpoint_hint: String,
+    #[serde(default)]
+    pub client_count: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Com0ComPair {
+    pub pair_id: String,
+    pub port_a: String,
+    pub port_b: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RigctldSnapshot {
+    pub running: bool,
+    pub bind_addr: String,
+    pub port: u16,
+    pub client_count: u32,
+    pub civ_addr: u8,
+    pub frequency_hz: u64,
+    pub mode: String,
+    pub ptt: bool,
+    pub last_command: String,
+    pub last_error: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteCtrlLines {
+    pub valid: bool,
+    pub dtr: bool,
+    pub rts: bool,
+    pub ptt_tx: bool,
+    pub cts: bool,
+    pub dsr: bool,
+    pub dcd: bool,
+    pub ri: bool,
+    pub ptt_rx: bool,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoteTcpTarget {
+    pub ch: u8,
+    pub enabled: bool,
+    pub kind: u8, // 0=raw, 1=rotator(GS-232B), 2=switch
+    pub keepalive: bool,
+    pub connected: bool,
+    pub tx_bytes: u64,
+    pub rx_bytes: u64,
+    pub name: String,
+    pub host: String,
+    pub port: u16,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RotatorSnapshot {
+    pub running: bool,
+    pub bind_addr: String,
+    pub port: u16,
+    pub transport: String, // "nrl" | "tcp"
+    pub sub_channel: u8,
+    pub client_count: u32,
+    pub az_deg: f32,
+    pub el_deg: f32,
+    pub target_az: f32,
+    pub target_el: f32,
+    pub moving: bool,
+    pub speed: u8,
+    pub last_reply: String,
+    pub last_error: String,
+}
+
+impl Default for RotatorSnapshot {
+    fn default() -> Self {
+        Self {
+            running: false,
+            bind_addr: "127.0.0.1".into(),
+            port: 4533,
+            transport: "nrl".into(),
+            sub_channel: 1,
+            client_count: 0,
+            az_deg: 0.0,
+            el_deg: 0.0,
+            target_az: 0.0,
+            target_el: 0.0,
+            moving: false,
+            speed: 2,
+            last_reply: String::new(),
+            last_error: String::new(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubChProxySnapshot {
+    pub running: bool,
+    pub bind_addr: String,
+    pub local_port: u16,
+    pub sub_channel: u8,
+    pub client_count: u32,
+    pub rx_bytes: u64,
+    pub tx_bytes: u64,
+    pub last_error: String,
 }
 
 #[derive(Clone, Serialize, Deserialize)]

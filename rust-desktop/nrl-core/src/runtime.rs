@@ -14,10 +14,18 @@ use crate::config::{RuntimeConfig, SerialTunnelConfig};
 use crate::dmr::DmrState;
 use crate::fmo::state::FmoState;
 use crate::models::{
-    AtState, ChatMessageEvent, DeviceSettings, PresenceItem, RealtimeAudioState, RuntimeBootstrap,
-    SerialTunnelSnapshot, SessionSnapshot, TimelineEvent,
+    AtState, ChatMessageEvent, DeviceSettings, PresenceItem, RealtimeAudioState, RemoteCtrlLines,
+    RemoteTcpTarget, RigctldSnapshot, RotatorSnapshot, RuntimeBootstrap, SerialTunnelSnapshot,
+    SessionSnapshot, SubChProxySnapshot, TimelineEvent,
+};
+use crate::nrl::{
+    NRL_CTRL_CMD_DIR_REQ, NRL_CTRL_CMD_DIR_RESP, NRL_CTRL_CTS, NRL_CTRL_DCD, NRL_CTRL_DSR,
+    NRL_CTRL_DTR, NRL_CTRL_PTT, NRL_CTRL_RI, NRL_CTRL_RTS, NRL_CTRL_VALID, NRL_SUBCH_CTRL,
+    NRL_SUBCH_SCI,
 };
 use crate::opus::{NrlOpusDecoder, NrlOpusEncoder};
+use crate::rigctld::{RigctldCallbacks, RigctldServer};
+use crate::rotctld::{RotctldCallbacks, RotctldServer, SubChannelTcpProxy};
 use crate::serial_tunnel::SerialTunnel;
 use crate::udp::UdpSession;
 
@@ -158,6 +166,13 @@ pub struct RuntimeState {
     tx_transition: Arc<Mutex<()>>,
     udp: UdpSession,
     serial_tunnel: SerialTunnel,
+    rigctld: RigctldServer,
+    rotctld: RotctldServer,
+    subch_proxy: SubChannelTcpProxy,
+    remote_ctrl: Arc<RwLock<RemoteCtrlLines>>,
+    remote_tcp_targets: Arc<RwLock<Vec<RemoteTcpTarget>>>,
+    remote_ptt_keepalive_running: Arc<AtomicBool>,
+    last_switch_reply: Arc<RwLock<String>>,
     audio: AudioEngine,
     app: Arc<RwLock<Option<AppHandle>>>,
     /// FMO 运行时状态（NRL 与 FMO 协议共存）
@@ -260,6 +275,13 @@ impl RuntimeState {
             tx_transition: Arc::new(Mutex::new(())),
             udp: UdpSession::new(),
             serial_tunnel: SerialTunnel::new(),
+            rigctld: RigctldServer::new(),
+            rotctld: RotctldServer::new(),
+            subch_proxy: SubChannelTcpProxy::new(),
+            remote_ctrl: Arc::new(RwLock::new(RemoteCtrlLines::default())),
+            remote_tcp_targets: Arc::new(RwLock::new(Vec::new())),
+            remote_ptt_keepalive_running: Arc::new(AtomicBool::new(false)),
+            last_switch_reply: Arc::new(RwLock::new(String::new())),
             audio: AudioEngine::new(),
             app: Arc::new(RwLock::new(None)),
             fmo: Arc::new(RwLock::new(None)),
@@ -1319,11 +1341,23 @@ impl RuntimeState {
         config: SerialTunnelConfig,
     ) -> Result<SerialTunnelSnapshot, String> {
         let (read_tx, mut read_rx) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();
-        let snapshot = self.serial_tunnel.start(config.clone(), read_tx).await?;
+        let (ptt_tx, mut ptt_rx) = tokio::sync::mpsc::unbounded_channel::<bool>();
+        let rt_ctrl = self.clone();
+        let on_ctrl_lines: crate::serial_tunnel::CtrlLinesCallback = Arc::new(move |dtr, rts| {
+            let r = rt_ctrl.clone();
+            tokio::spawn(async move {
+                let ptt = r.remote_ctrl.read().await.ptt_tx;
+                let _ = r.send_ctrl_lines(dtr, rts, ptt).await;
+            });
+        });
+        let snapshot = self
+            .serial_tunnel
+            .start_with_callbacks(config.clone(), read_tx, Some(ptt_tx), Some(on_ctrl_lines))
+            .await?;
         {
             let mut guard = self.inner.write().await;
             guard.config.serial_tunnel = config;
-            guard.push_event("串口透传", "物理/虚拟串口桥接已启动", "accent");
+            guard.push_event("串口透传", "串口/TCP 透传网关已启动", "accent");
         }
         self.emit_serial_tunnel_snapshot().await;
         let runtime = self.clone();
@@ -1344,11 +1378,200 @@ impl RuntimeState {
                 }
             }
         });
+        let runtime_ptt = self.clone();
+        tokio::spawn(async move {
+            while let Some(on) = ptt_rx.recv().await {
+                let (dtr, rts) = {
+                    let g = runtime_ptt.remote_ctrl.read().await;
+                    (g.dtr, g.rts)
+                };
+                let _ = runtime_ptt.send_ctrl_lines(dtr, rts, on).await;
+                runtime_ptt.set_transmit_proto("nrl", on).await;
+            }
+        });
         Ok(snapshot)
+    }
+
+    pub async fn rigctld_snapshot(&self) -> RigctldSnapshot {
+        self.rigctld.snapshot().await
+    }
+
+    pub async fn sync_rigctld_from_ui(
+        &self,
+        freq_hz: u64,
+        mode: &str,
+        s_meter: f32,
+        civ_addr: u8,
+        is_yaesu: bool,
+    ) {
+        self.rigctld
+            .update_from_ui(freq_hz, mode, s_meter, civ_addr, is_yaesu)
+            .await;
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn start_rigctld(
+        &self,
+        bind_addr: String,
+        port: u16,
+        civ_addr: u8,
+        is_yaesu: bool,
+        link_nrl_ptt: bool,
+        initial_freq_hz: u64,
+        initial_mode: String,
+    ) -> Result<RigctldSnapshot, String> {
+        {
+            let mut guard = self.inner.write().await;
+            guard.config.rigctld_bind = bind_addr.clone();
+            guard.config.rigctld_port = port;
+            guard.config.rigctld_civ_addr = civ_addr;
+            guard.config.rigctld_link_nrl_ptt = link_nrl_ptt;
+            if let Some(app) = self.app.read().await.clone() {
+                let _ = crate::config::save(&app, &guard.config);
+            }
+        }
+        let rt = self.clone();
+        let rt_ptt = self.clone();
+        let rt_state = self.clone();
+        let callbacks = RigctldCallbacks {
+            on_cat_bytes: Arc::new(move |bytes| {
+                let r = rt.clone();
+                tokio::spawn(async move {
+                    let _ = r.send_serial_tunnel_bytes(bytes).await;
+                });
+            }),
+            on_ptt: Arc::new(move |on| {
+                let r = rt_ptt.clone();
+                tokio::spawn(async move {
+                    let (dtr, rts) = {
+                        let g = r.remote_ctrl.read().await;
+                        (g.dtr, g.rts)
+                    };
+                    let _ = r.send_ctrl_lines(dtr, rts, on).await;
+                    r.set_transmit_proto("nrl", on).await;
+                });
+            }),
+            on_state_changed: Arc::new(move |snap| {
+                let r = rt_state.clone();
+                tokio::spawn(async move {
+                    if let Some(app) = r.app.read().await.clone() {
+                        let _ = app.emit("runtime://rigctld-state", snap);
+                    }
+                });
+            }),
+        };
+        self.rigctld
+            .start(
+                bind_addr,
+                port,
+                civ_addr,
+                is_yaesu,
+                link_nrl_ptt,
+                initial_freq_hz,
+                initial_mode,
+                callbacks,
+            )
+            .await
+    }
+
+    pub async fn stop_rigctld(&self) -> RigctldSnapshot {
+        let snap = self.rigctld.stop().await;
+        if let Some(app) = self.app.read().await.clone() {
+            let _ = app.emit("runtime://rigctld-state", snap.clone());
+        }
+        snap
+    }
+
+    pub async fn apply_digital_mode(
+        &self,
+        enabled: bool,
+        digital_input: String,
+        digital_output: String,
+        tx_gain: f32,
+        rx_gain: f32,
+    ) -> Result<SessionSnapshot, String> {
+        let tx_g = tx_gain.clamp(0.1, 3.0);
+        let rx_g = rx_gain.clamp(0.1, 3.0);
+        let (target_in, target_out) = {
+            let mut guard = self.inner.write().await;
+            guard.config.digital_mode = enabled;
+            guard.config.digital_input_device = digital_input.trim().to_string();
+            guard.config.digital_output_device = digital_output.trim().to_string();
+            guard.config.digital_tx_gain = tx_g;
+            guard.config.digital_rx_gain = rx_g;
+            if let Some(app) = self.app.read().await.clone() {
+                crate::config::save(&app, &guard.config)?;
+            }
+            if enabled {
+                (
+                    guard.config.digital_input_device.clone(),
+                    guard.config.digital_output_device.clone(),
+                )
+            } else {
+                (
+                    guard.config.input_device.clone(),
+                    guard.config.output_device.clone(),
+                )
+            }
+        };
+
+        self.audio.set_digital_bypass(enabled, rx_g);
+        {
+            // Reset Opus encoder so next TX switches cleanly between VOIP and AUDIO(40k)
+            let mut enc = self.nrl_opus_tx.lock().unwrap();
+            *enc = None;
+        }
+        self.audio.set_preferred_devices(
+            if target_in.is_empty() { None } else { Some(target_in) },
+            if target_out.is_empty() { None } else { Some(target_out) },
+        );
+        self.audio.stop();
+        for _ in 0..25 {
+            if !self.capture_task_running.load(Ordering::Relaxed) {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        let is_monitoring = self.inner.read().await.snapshot.is_monitoring;
+        let audio = self.audio.clone();
+        let start_res = tokio::task::spawn_blocking(move || audio.start())
+            .await
+            .map_err(|e| format!("音频线程异常：{e}"))?;
+        let (devices, logs) = start_res?;
+        self.audio.set_monitoring(is_monitoring);
+        self.spawn_capture_forwarder();
+        let snap = {
+            let mut guard = self.inner.write().await;
+            guard.snapshot.devices = devices;
+            guard.push_event(
+                "数字模式直通",
+                if enabled {
+                    "已开启 (禁用 AEC/降噪/AGC · Opus Audio 40k)"
+                } else {
+                    "已关闭，恢复常规语音设备与链路"
+                },
+                "accent",
+            );
+            self.snapshot_locked(&guard)
+        };
+        for line in &logs {
+            self.push_runtime_event("音频设备", line, "info").await;
+        }
+        if let Some(app) = self.app.read().await.clone() {
+            let _ = app.emit("runtime://snapshot", snap.clone());
+        }
+        Ok(snap)
     }
 
     pub async fn stop_serial_tunnel(&self) -> SerialTunnelSnapshot {
         let snapshot = self.serial_tunnel.stop().await;
+        let (dtr, rts, ptt) = {
+            let c = self.remote_ctrl.read().await;
+            (c.dtr, c.rts, c.ptt_tx)
+        };
+        if dtr || rts || ptt {
+            let _ = self.send_ctrl_lines(false, false, false).await;
+        }
         {
             let mut guard = self.inner.write().await;
             guard.push_event("串口透传", "串口透传已关闭", "info");
@@ -1376,9 +1599,329 @@ impl RuntimeState {
     pub async fn send_serial_tunnel_bytes(&self, data: Vec<u8>) -> Result<(), String> {
         let config = self.current_config().await;
         let frame_copy = data.clone();
-        self.udp.send_serial_tunnel(&config, data).await?;
+        let ctrl = self.current_uplink_ctrl_bits().await;
+        self.udp
+            .send_serial_tunnel_ext(&config, NRL_SUBCH_SCI, ctrl, data)
+            .await?;
         self.emit_serial_frame("tx_net", &frame_copy).await;
         Ok(())
+    }
+
+    pub async fn remote_ctrl_snapshot(&self) -> RemoteCtrlLines {
+        self.remote_ctrl.read().await.clone()
+    }
+
+    pub async fn remote_tcp_targets_snapshot(&self) -> Vec<RemoteTcpTarget> {
+        self.remote_tcp_targets.read().await.clone()
+    }
+
+    pub async fn last_switch_reply(&self) -> String {
+        self.last_switch_reply.read().await.clone()
+    }
+
+    pub async fn rotator_snapshot(&self) -> RotatorSnapshot {
+        self.rotctld.snapshot().await
+    }
+
+    pub async fn subch_proxy_snapshot(&self) -> SubChProxySnapshot {
+        self.subch_proxy.snapshot().await
+    }
+
+    async fn current_uplink_ctrl_bits(&self) -> u8 {
+        let c = self.remote_ctrl.read().await;
+        let mut bits = NRL_CTRL_VALID;
+        if c.dtr {
+            bits |= NRL_CTRL_DTR;
+        }
+        if c.rts {
+            bits |= NRL_CTRL_RTS;
+        }
+        if c.ptt_tx {
+            bits |= NRL_CTRL_PTT;
+        }
+        bits
+    }
+
+    pub async fn send_ctrl_lines(&self, dtr: bool, rts: bool, ptt: bool) -> Result<(), String> {
+        let snap = {
+            let mut c = self.remote_ctrl.write().await;
+            c.valid = true;
+            c.dtr = dtr;
+            c.rts = rts;
+            c.ptt_tx = ptt;
+            c.clone()
+        };
+        if let Some(app) = self.app.read().await.clone() {
+            let _ = app.emit("runtime://remote-ctrl", snap);
+        }
+        let config = self.current_config().await;
+        let bits = self.current_uplink_ctrl_bits().await;
+        let res = self
+            .udp
+            .send_serial_tunnel_ext(&config, NRL_SUBCH_SCI, bits, Vec::new())
+            .await;
+        if (dtr || rts || ptt)
+            && !self
+                .remote_ptt_keepalive_running
+                .swap(true, Ordering::SeqCst)
+        {
+            let me = self.clone();
+            tokio::spawn(async move {
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                    let (ldtr, lrts, lptt) = {
+                        let c = me.remote_ctrl.read().await;
+                        (c.dtr, c.rts, c.ptt_tx)
+                    };
+                    if !(ldtr || lrts || lptt) {
+                        me.remote_ptt_keepalive_running
+                            .store(false, Ordering::SeqCst);
+                        break;
+                    }
+                    let cfg = me.current_config().await;
+                    let b = me.current_uplink_ctrl_bits().await;
+                    let _ = me
+                        .udp
+                        .send_serial_tunnel_ext(&cfg, NRL_SUBCH_SCI, b, Vec::new())
+                        .await;
+                }
+            });
+        }
+        res
+    }
+
+    pub async fn send_subchannel_bytes(&self, sub_ch: u8, data: Vec<u8>) -> Result<(), String> {
+        let config = self.current_config().await;
+        let frame_copy = data.clone();
+        let ctrl = self.current_uplink_ctrl_bits().await;
+        self.udp
+            .send_serial_tunnel_ext(&config, sub_ch, ctrl, data)
+            .await?;
+        self.emit_serial_frame(&format!("tx_ch{sub_ch}"), &frame_copy)
+            .await;
+        Ok(())
+    }
+
+    pub async fn query_remote_tcp_targets(&self) -> Result<(), String> {
+        let config = self.current_config().await;
+        let ctrl = self.current_uplink_ctrl_bits().await;
+        self.udp
+            .send_serial_tunnel_ext(&config, NRL_SUBCH_CTRL, ctrl, vec![NRL_CTRL_CMD_DIR_REQ])
+            .await
+    }
+
+    pub async fn handle_incoming_type12(
+        &self,
+        app: &AppHandle,
+        sub_channel: u8,
+        ctrl_bits: u8,
+        data: &[u8],
+    ) {
+        if (ctrl_bits & NRL_CTRL_VALID) != 0 {
+            let snap = {
+                let mut c = self.remote_ctrl.write().await;
+                c.valid = true;
+                c.cts = (ctrl_bits & NRL_CTRL_CTS) != 0;
+                c.dsr = (ctrl_bits & NRL_CTRL_DSR) != 0;
+                c.dcd = (ctrl_bits & NRL_CTRL_DCD) != 0;
+                c.ri = (ctrl_bits & NRL_CTRL_RI) != 0;
+                c.ptt_rx = (ctrl_bits & NRL_CTRL_PTT) != 0;
+                c.clone()
+            };
+            self.serial_tunnel.push_modem_state(ctrl_bits).await;
+            let _ = app.emit("runtime://remote-ctrl", snap);
+        }
+
+        match sub_channel {
+            NRL_SUBCH_SCI => {
+                if !data.is_empty() {
+                    let _ = app.emit("rig://com-rx", data.to_vec());
+                    self.write_serial_tunnel_data(data).await;
+                    self.throttled_emit_snapshot(app).await;
+                }
+            }
+            NRL_SUBCH_CTRL => {
+                if data.first() == Some(&NRL_CTRL_CMD_DIR_RESP) && data.len() > 1 {
+                    if let Ok(val) = serde_json::from_slice::<serde_json::Value>(&data[1..]) {
+                        if let Some(arr) = val.get("targets").and_then(|v| v.as_array()) {
+                            let list: Vec<RemoteTcpTarget> = arr
+                                .iter()
+                                .filter_map(|item| {
+                                    Some(RemoteTcpTarget {
+                                        ch: item.get("ch")?.as_u64()? as u8,
+                                        enabled: item.get("en").and_then(|v| v.as_u64()).unwrap_or(0) != 0,
+                                        kind: item.get("kind").and_then(|v| v.as_u64()).unwrap_or(0) as u8,
+                                        keepalive: item.get("ka").and_then(|v| v.as_u64()).unwrap_or(0) != 0,
+                                        connected: item.get("st").and_then(|v| v.as_u64()).unwrap_or(0) != 0,
+                                        tx_bytes: item.get("tx").and_then(|v| v.as_u64()).unwrap_or(0),
+                                        rx_bytes: item.get("rx").and_then(|v| v.as_u64()).unwrap_or(0),
+                                        name: item.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                                        host: item.get("host").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                                        port: item.get("port").and_then(|v| v.as_u64()).unwrap_or(0) as u16,
+                                    })
+                                })
+                                .collect();
+                            *self.remote_tcp_targets.write().await = list.clone();
+                            let _ = app.emit("runtime://remote-tcp-targets", list);
+                        }
+                    }
+                }
+            }
+            ch if (1..=249).contains(&ch) => {
+                if !data.is_empty() {
+                    self.emit_serial_frame(&format!("rx_ch{ch}"), data).await;
+                    if self.rotctld.sub_channel().await == Some(ch) {
+                        self.rotctld.feed_rx_bytes(data).await;
+                    }
+                    if self.subch_proxy.active_sub_channel() == Some(ch) {
+                        self.subch_proxy.push_downlink(data).await;
+                    }
+                    let sw_ch = self.inner.read().await.config.antenna_switch.sub_channel;
+                    if ch == sw_ch {
+                        let reply = String::from_utf8_lossy(data).trim().to_string();
+                        if !reply.is_empty() {
+                            *self.last_switch_reply.write().await = reply.clone();
+                            let _ = app.emit("runtime://switch-reply", reply);
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn start_rotctld(
+        &self,
+        bind_addr: String,
+        port: u16,
+        transport: String,
+        sub_channel: u8,
+        direct_host: String,
+        direct_port: u16,
+        speed: u8,
+    ) -> Result<RotatorSnapshot, String> {
+        {
+            let mut g = self.inner.write().await;
+            g.config.rotator.bind_addr = bind_addr.clone();
+            g.config.rotator.port = port;
+            g.config.rotator.transport = transport.clone();
+            g.config.rotator.sub_channel = sub_channel;
+            g.config.rotator.direct_host = direct_host.clone();
+            g.config.rotator.direct_port = direct_port;
+            g.config.rotator.speed = speed;
+            if let Some(app) = self.app.read().await.clone() {
+                let _ = crate::config::save(&app, &g.config);
+            }
+        }
+        let rt_tx = self.clone();
+        let rt_st = self.clone();
+        let cb = RotctldCallbacks {
+            on_nrl_tx: Arc::new(move |ch, bytes| {
+                let r = rt_tx.clone();
+                tokio::spawn(async move {
+                    let _ = r.send_subchannel_bytes(ch, bytes).await;
+                });
+            }),
+            on_state_changed: Arc::new(move |snap| {
+                let r = rt_st.clone();
+                tokio::spawn(async move {
+                    if let Some(app) = r.app.read().await.clone() {
+                        let _ = app.emit("runtime://rotctld-state", snap);
+                    }
+                });
+            }),
+        };
+        self.rotctld
+            .start(
+                bind_addr,
+                port,
+                transport,
+                sub_channel,
+                direct_host,
+                direct_port,
+                speed,
+                cb,
+            )
+            .await
+    }
+
+    pub async fn stop_rotctld(&self) -> RotatorSnapshot {
+        self.rotctld.stop().await
+    }
+
+    pub async fn rotator_goto(&self, az: f32, el: Option<f32>) {
+        // Ensure callback exists even when rotctld TCP listener is stopped.
+        if self.rotctld.sub_channel().await.is_some() {
+            let rt_tx = self.clone();
+            let rt_st = self.clone();
+            self.rotctld
+                .set_callbacks(RotctldCallbacks {
+                    on_nrl_tx: Arc::new(move |ch, bytes| {
+                        let r = rt_tx.clone();
+                        tokio::spawn(async move {
+                            let _ = r.send_subchannel_bytes(ch, bytes).await;
+                        });
+                    }),
+                    on_state_changed: Arc::new(move |snap| {
+                        let r = rt_st.clone();
+                        tokio::spawn(async move {
+                            if let Some(app) = r.app.read().await.clone() {
+                                let _ = app.emit("runtime://rotctld-state", snap);
+                            }
+                        });
+                    }),
+                })
+                .await;
+        }
+        self.rotctld.goto(az, el).await;
+    }
+
+    pub async fn rotator_stop(&self) {
+        self.rotctld.stop_motion().await;
+    }
+
+    pub async fn rotator_set_speed(&self, speed: u8) {
+        self.rotctld.set_speed(speed).await;
+    }
+
+    pub async fn rotator_poll(&self) {
+        self.rotctld.poll_position().await;
+    }
+
+    pub async fn start_subch_proxy(
+        &self,
+        bind_addr: String,
+        local_port: u16,
+        sub_channel: u8,
+    ) -> Result<SubChProxySnapshot, String> {
+        {
+            let mut g = self.inner.write().await;
+            g.config.tcp_map.bind_addr = bind_addr.clone();
+            g.config.tcp_map.local_port = local_port;
+            g.config.tcp_map.sub_channel = sub_channel;
+            if let Some(app) = self.app.read().await.clone() {
+                let _ = crate::config::save(&app, &g.config);
+            }
+        }
+        let rt = self.clone();
+        self.subch_proxy
+            .start(
+                bind_addr,
+                local_port,
+                sub_channel,
+                Arc::new(move |ch, bytes| {
+                    let r = rt.clone();
+                    tokio::spawn(async move {
+                        let _ = r.send_subchannel_bytes(ch, bytes).await;
+                    });
+                }),
+            )
+            .await
+    }
+
+    pub async fn stop_subch_proxy(&self) -> SubChProxySnapshot {
+        self.subch_proxy.stop().await
     }
 
     pub async fn send_radio_json_text(&self, message: String) -> Result<(), String> {
@@ -1786,8 +2329,14 @@ impl RuntimeState {
         };
         let runtime = self.clone();
         tokio::spawn(async move {
-            while let Some(frame) = rx.recv().await {
+            while let Some(mut frame) = rx.recv().await {
                 let config = runtime.current_config().await;
+                if config.digital_mode && (config.digital_tx_gain - 1.0).abs() > 0.01 {
+                    let g = config.digital_tx_gain;
+                    for s in &mut frame {
+                        *s = (*s as f32 * g).clamp(i16::MIN as f32, i16::MAX as f32) as i16;
+                    }
+                }
                 let tx_proto = runtime.inner.read().await.tx_protocol.clone();
                 let analysis = analyze_pcm_frame(&frame);
                 runtime
@@ -1866,7 +2415,7 @@ impl RuntimeState {
         let packets: Vec<Vec<u8>> = {
             let mut encoder = self.nrl_opus_tx.lock().unwrap();
             if encoder.is_none() {
-                match NrlOpusEncoder::new() {
+                match NrlOpusEncoder::new_with_mode(config.digital_mode) {
                     Ok(e) => {
                         *encoder = Some(e);
                         match encoder.as_mut().unwrap().feed(frame) {

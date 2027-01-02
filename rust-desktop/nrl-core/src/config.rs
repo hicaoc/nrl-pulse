@@ -1,10 +1,46 @@
+use crate::events::CoreHandle as AppHandle;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use crate::events::CoreHandle as AppHandle;
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_loopback_bind() -> String {
+    "127.0.0.1".into()
+}
+
+fn default_tcp_port() -> u16 {
+    6012
+}
+
+fn default_rigctld_port() -> u16 {
+    4532
+}
+
+fn default_rigctld_civ() -> u8 {
+    0x94
+}
+
+fn default_gain() -> f32 {
+    1.0
+}
+
+fn default_virtual_symlink() -> String {
+    #[cfg(unix)]
+    {
+        "/tmp/nrl-com0".into()
+    }
+    #[cfg(not(unix))]
+    {
+        String::new()
+    }
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct SerialTunnelConfig {
+    /// "physical" | "virtual" | "tcp"
     pub mode: String,
     pub auto_start: bool,
     pub port_name: String,
@@ -13,6 +49,16 @@ pub struct SerialTunnelConfig {
     pub parity: String,
     pub stop_bits: String,
     pub flow_control: String,
+    #[serde(default = "default_loopback_bind")]
+    pub tcp_bind: String,
+    #[serde(default = "default_tcp_port")]
+    pub tcp_port: u16,
+    #[serde(default)]
+    pub rfc2217: bool,
+    #[serde(default)]
+    pub rts_dtr_ptt: bool,
+    #[serde(default = "default_virtual_symlink")]
+    pub virtual_symlink: String,
 }
 
 impl Default for SerialTunnelConfig {
@@ -26,11 +72,143 @@ impl Default for SerialTunnelConfig {
             parity: "none".into(),
             stop_bits: "one".into(),
             flow_control: "none".into(),
+            tcp_bind: default_loopback_bind(),
+            tcp_port: default_tcp_port(),
+            rfc2217: false,
+            rts_dtr_ptt: false,
+            virtual_symlink: default_virtual_symlink(),
         }
     }
 }
 
-fn default_true() -> bool { true }
+fn default_rotctld_port() -> u16 {
+    4533
+}
+
+fn default_subch_1() -> u8 {
+    1
+}
+
+fn default_subch_2() -> u8 {
+    2
+}
+
+fn default_rotator_speed() -> u8 {
+    2
+}
+
+fn default_rotator_transport() -> String {
+    "nrl".into()
+}
+
+fn default_proxy_port() -> u16 {
+    4002
+}
+
+fn default_switch_presets() -> Vec<SwitchPreset> {
+    vec![
+        SwitchPreset {
+            label: "ANT 1".into(),
+            payload: "ANT1\r".into(),
+            hex: false,
+        },
+        SwitchPreset {
+            label: "ANT 2".into(),
+            payload: "ANT2\r".into(),
+            hex: false,
+        },
+        SwitchPreset {
+            label: "ANT 3".into(),
+            payload: "ANT3\r".into(),
+            hex: false,
+        },
+        SwitchPreset {
+            label: "ANT 4".into(),
+            payload: "ANT4\r".into(),
+            hex: false,
+        },
+    ]
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct RotatorConfig {
+    pub bind_addr: String,
+    pub port: u16,
+    pub transport: String, // "nrl" | "tcp"
+    pub sub_channel: u8,
+    pub direct_host: String,
+    pub direct_port: u16,
+    pub my_grid: String,
+    pub speed: u8,
+}
+
+impl Default for RotatorConfig {
+    fn default() -> Self {
+        Self {
+            bind_addr: default_loopback_bind(),
+            port: default_rotctld_port(),
+            transport: default_rotator_transport(),
+            sub_channel: default_subch_1(),
+            direct_host: String::new(),
+            direct_port: 4001,
+            my_grid: String::new(),
+            speed: default_rotator_speed(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SwitchPreset {
+    pub label: String,
+    pub payload: String,
+    pub hex: bool,
+}
+
+impl Default for SwitchPreset {
+    fn default() -> Self {
+        Self {
+            label: "ANT 1".into(),
+            payload: "ANT1\r".into(),
+            hex: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SwitchConfig {
+    pub sub_channel: u8,
+    pub presets: Vec<SwitchPreset>,
+}
+
+impl Default for SwitchConfig {
+    fn default() -> Self {
+        Self {
+            sub_channel: default_subch_2(),
+            presets: default_switch_presets(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TcpMapConfig {
+    pub bind_addr: String,
+    pub local_port: u16,
+    pub sub_channel: u8,
+}
+
+impl Default for TcpMapConfig {
+    fn default() -> Self {
+        Self {
+            bind_addr: default_loopback_bind(),
+            local_port: default_proxy_port(),
+            sub_channel: default_subch_2(),
+        }
+    }
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -70,7 +248,31 @@ pub struct RuntimeConfig {
     pub record_fmo: bool,
     #[serde(default = "default_true")]
     pub record_dmr: bool,
+    #[serde(default)]
+    pub digital_mode: bool,
+    #[serde(default)]
+    pub digital_input_device: String,
+    #[serde(default)]
+    pub digital_output_device: String,
+    #[serde(default = "default_gain")]
+    pub digital_tx_gain: f32,
+    #[serde(default = "default_gain")]
+    pub digital_rx_gain: f32,
+    #[serde(default = "default_loopback_bind")]
+    pub rigctld_bind: String,
+    #[serde(default = "default_rigctld_port")]
+    pub rigctld_port: u16,
+    #[serde(default = "default_rigctld_civ")]
+    pub rigctld_civ_addr: u8,
+    #[serde(default = "default_true")]
+    pub rigctld_link_nrl_ptt: bool,
     pub serial_tunnel: SerialTunnelConfig,
+    #[serde(default)]
+    pub rotator: RotatorConfig,
+    #[serde(default)]
+    pub antenna_switch: SwitchConfig,
+    #[serde(default)]
+    pub tcp_map: TcpMapConfig,
 }
 
 impl RuntimeConfig {
@@ -113,7 +315,19 @@ impl Default for RuntimeConfig {
             record_wall: true,
             record_fmo: true,
             record_dmr: true,
+            digital_mode: false,
+            digital_input_device: String::new(),
+            digital_output_device: String::new(),
+            digital_tx_gain: 1.0,
+            digital_rx_gain: 1.0,
+            rigctld_bind: default_loopback_bind(),
+            rigctld_port: default_rigctld_port(),
+            rigctld_civ_addr: default_rigctld_civ(),
+            rigctld_link_nrl_ptt: true,
             serial_tunnel: SerialTunnelConfig::default(),
+            rotator: RotatorConfig::default(),
+            antenna_switch: SwitchConfig::default(),
+            tcp_map: TcpMapConfig::default(),
         }
     }
 }
@@ -138,8 +352,6 @@ pub fn save(app: &AppHandle, config: &RuntimeConfig) -> Result<(), String> {
         std::fs::create_dir_all(parent).map_err(|err| err.to_string())?;
     }
     let mut normalized = config.clone();
-    // 呼号在归一化/截断之前校验原始输入：非法呼号（如 7 位的 BII1LUI）
-    // 直接拒绝并给出原因，不再静默截断进 6 字节包头。
     normalized.callsign = normalize_callsign(&config.callsign)?;
     normalized.ssid = 110;
     if normalized.ptt_key.trim().is_empty() {
@@ -157,23 +369,66 @@ fn normalize_config(config: &mut RuntimeConfig) {
     if config.voice_codec != "opus" {
         config.voice_codec = "alaw".into();
     }
-    // UI 已不再提供选择：默认 Opus 发射；adpcm 仅保留为配置文件手动可选
     if config.fmo_voice_mode != "adpcm" {
         config.fmo_voice_mode = "opus".into();
     }
+    config.digital_tx_gain = config.digital_tx_gain.clamp(0.1, 3.0);
+    config.digital_rx_gain = config.digital_rx_gain.clamp(0.1, 3.0);
+    if config.rigctld_bind.trim().is_empty() {
+        config.rigctld_bind = default_loopback_bind();
+    }
+    if config.rigctld_port == 0 {
+        config.rigctld_port = default_rigctld_port();
+    }
+    if config.rotator.bind_addr.trim().is_empty() {
+        config.rotator.bind_addr = default_loopback_bind();
+    }
+    if config.rotator.port == 0 {
+        config.rotator.port = default_rotctld_port();
+    }
+    if config.rotator.transport != "tcp" {
+        config.rotator.transport = "nrl".into();
+    }
+    config.rotator.sub_channel = config.rotator.sub_channel.clamp(1, 249);
+    config.rotator.speed = config.rotator.speed.clamp(1, 4);
+    config.antenna_switch.sub_channel = config.antenna_switch.sub_channel.clamp(1, 249);
+    if config.antenna_switch.presets.is_empty() {
+        config.antenna_switch.presets = default_switch_presets();
+    }
+    if config.tcp_map.bind_addr.trim().is_empty() {
+        config.tcp_map.bind_addr = default_loopback_bind();
+    }
+    if config.tcp_map.local_port == 0 {
+        config.tcp_map.local_port = default_proxy_port();
+    }
+    config.tcp_map.sub_channel = config.tcp_map.sub_channel.clamp(1, 249);
     normalize_serial_tunnel(&mut config.serial_tunnel);
 }
 
 fn normalize_serial_tunnel(config: &mut SerialTunnelConfig) {
-    config.mode = "physical".into();
+    if !matches!(config.mode.as_str(), "physical" | "virtual" | "tcp") {
+        config.mode = "physical".into();
+    }
     config.auto_start = false;
     config.port_name = config.port_name.trim().to_string();
+    if config.tcp_bind.trim().is_empty() {
+        config.tcp_bind = default_loopback_bind();
+    }
+    if config.tcp_port == 0 {
+        config.tcp_port = default_tcp_port();
+    }
+    config.virtual_symlink = config.virtual_symlink.trim().to_string();
+    #[cfg(unix)]
+    if config.virtual_symlink.is_empty() {
+        config.virtual_symlink = default_virtual_symlink();
+    }
     #[cfg(target_os = "windows")]
     {
         config.port_name = config.port_name.to_uppercase();
     }
     #[cfg(target_os = "windows")]
-    if !config.port_name.starts_with("COM")
+    if !config.port_name.is_empty()
+        && !config.port_name.starts_with("COM")
         && config.port_name.chars().all(|ch| ch.is_ascii_digit())
     {
         config.port_name = format!("COM{}", config.port_name);
@@ -200,7 +455,6 @@ fn normalize_serial_tunnel(config: &mut SerialTunnelConfig) {
 
 /// 呼号校验与归一化：基础呼号 4-6 位、仅字母数字（小写自动转大写）、
 /// 至少一位数字；可带 `-数字` SSID 后缀（0-15）。空值表示未设置，直接放行。
-/// 非法输入返回具体原因，由调用方拒绝保存。
 pub fn normalize_callsign(input: &str) -> Result<String, String> {
     let cs = input.trim().to_uppercase();
     if cs.is_empty() {
@@ -252,12 +506,12 @@ mod tests {
 
     #[test]
     fn callsign_invalid() {
-        assert!(normalize_callsign("BII1LUI").is_err()); // 7 位，拒绝而非截断
-        assert!(normalize_callsign("B1N").is_err()); // 3 位
-        assert!(normalize_callsign("ABCDEF").is_err()); // 无数字
-        assert!(normalize_callsign("BG9JYT-16").is_err()); // SSID 超范围
-        assert!(normalize_callsign("BG9JYT-X").is_err()); // SSID 非数字
-        assert!(normalize_callsign("BG9JYT-").is_err()); // SSID 为空
-        assert!(normalize_callsign("BG9J*").is_err()); // 非法字符
+        assert!(normalize_callsign("BII1LUI").is_err());
+        assert!(normalize_callsign("B1N").is_err());
+        assert!(normalize_callsign("ABCDEF").is_err());
+        assert!(normalize_callsign("BG9JYT-16").is_err());
+        assert!(normalize_callsign("BG9JYT-X").is_err());
+        assert!(normalize_callsign("BG9JYT-").is_err());
+        assert!(normalize_callsign("BG9J*").is_err());
     }
 }

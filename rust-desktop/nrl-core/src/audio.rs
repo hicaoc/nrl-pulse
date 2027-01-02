@@ -4,7 +4,7 @@ use cpal::{SampleFormat, Stream, StreamConfig, SupportedStreamConfig};
 use rubato::audioadapter::AdapterIterators;
 use rubato::{Fft, FixedSync, Resampler};
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 
@@ -305,6 +305,8 @@ pub struct AudioEngine {
     monitoring_fmo: Arc<AtomicBool>,
     monitoring_dmr: Arc<AtomicBool>,
     monitoring_monitor: Arc<AtomicBool>,
+    digital_bypass: Arc<AtomicBool>,
+    rx_gain_x1000: Arc<AtomicU32>,
     capture_rx: Arc<Mutex<Option<UnboundedReceiver<Vec<i16>>>>>,
 }
 
@@ -316,6 +318,61 @@ pub struct AudioDeviceInfo {
     pub is_bluetooth: bool,
     /// "HFP" | "A2DP" | "BT" | ""
     pub bt_profile: String,
+    #[serde(default)]
+    pub is_virtual: bool,
+}
+
+pub fn is_virtual_audio_device(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    const VIRT_KEYS: &[&str] = &[
+        "vb-audio",
+        "cable ",
+        "cable input",
+        "cable output",
+        "voicemeeter",
+        "blackhole",
+        "soundflower",
+        "loopback",
+        "virtual",
+        "nrl_to_wsjtx",
+        "wsjtx_to_nrl",
+        "monitor of",
+        "pipewire",
+        "vac ",
+    ];
+    VIRT_KEYS.iter().any(|k| lower.contains(k))
+}
+
+pub fn create_linux_virtual_audio_pair() -> Result<String, String> {
+    #[cfg(target_os = "linux")]
+    {
+        let c1 = std::process::Command::new("pactl")
+            .args([
+                "load-module",
+                "module-null-sink",
+                "sink_name=NRL_To_WSJTX",
+                "sink_properties=device.description=NRL_To_WSJTX",
+            ])
+            .output()
+            .map_err(|e| format!("执行 pactl 失败 (请确认已安装 pulseaudio-utils / pipewire-pulse): {e}"))?;
+        let c2 = std::process::Command::new("pactl")
+            .args([
+                "load-module",
+                "module-null-sink",
+                "sink_name=WSJTX_To_NRL",
+                "sink_properties=device.description=WSJTX_To_NRL",
+            ])
+            .output()
+            .map_err(|e| format!("执行 pactl 失败: {e}"))?;
+        if !c1.status.success() || !c2.status.success() {
+            return Err("创建虚拟音频设备失败，请检查 PipeWire / PulseAudio 是否运行".into());
+        }
+        Ok("已创建 NRL_To_WSJTX 与 WSJTX_To_NRL 虚拟音频设备".into())
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        Err("自动创建虚拟声卡仅支持 Linux (PipeWire/PulseAudio)；Windows 请使用 VB-Cable，macOS 请使用 BlackHole 2ch".into())
+    }
 }
 
 pub fn detect_bluetooth_profile(name: &str) -> (bool, &'static str) {
@@ -394,6 +451,7 @@ fn list_cpal_devices(is_input: bool) -> Vec<AudioDeviceInfo> {
         }
         let is_default = !default_name.is_empty() && name.eq_ignore_ascii_case(default_name.trim());
         let (is_bt, profile) = detect_bluetooth_profile(&name);
+        let is_virtual = is_virtual_audio_device(&name);
         if let Some(existing) = by_name.get_mut(&name) {
             existing.is_default |= is_default;
         } else {
@@ -404,6 +462,7 @@ fn list_cpal_devices(is_input: bool) -> Vec<AudioDeviceInfo> {
                     is_default,
                     is_bluetooth: is_bt,
                     bt_profile: profile.to_string(),
+                    is_virtual,
                 },
             );
         }
@@ -548,8 +607,20 @@ impl AudioEngine {
             monitoring_fmo,
             monitoring_dmr,
             monitoring_monitor,
+            digital_bypass: Arc::new(AtomicBool::new(false)),
+            rx_gain_x1000: Arc::new(AtomicU32::new(1000)),
             capture_rx: Arc::new(Mutex::new(Some(capture_rx))),
         }
+    }
+
+    pub fn set_digital_bypass(&self, enabled: bool, rx_gain: f32) {
+        self.digital_bypass.store(enabled, Ordering::Relaxed);
+        let g = (rx_gain.clamp(0.1, 3.0) * 1000.0).round() as u32;
+        self.rx_gain_x1000.store(g, Ordering::Relaxed);
+    }
+
+    pub fn is_digital_bypass(&self) -> bool {
+        self.digital_bypass.load(Ordering::Relaxed)
     }
 
     pub fn set_preferred_devices(&self, input: Option<String>, output: Option<String>) {
@@ -664,7 +735,7 @@ impl AudioEngine {
         let mut aec_capture: Option<AecCapture> = None;
 
         #[cfg(any(target_os = "windows", target_os = "macos"))]
-        if preferred_input.is_none() {
+        if preferred_input.is_none() && !self.digital_bypass.load(Ordering::Relaxed) {
             let (capture_tx, capture_rx) = unbounded_channel();
             match AecCapture::start(capture_tx, self.transmitting.clone()) {
                 Ok(aec) => {
@@ -917,6 +988,17 @@ impl AudioEngine {
                 RxChannel::Monitor => &inner.playback_monitor,
             };
             if let Ok(mut pb) = playback.lock() {
+                if self.digital_bypass.load(Ordering::Relaxed) {
+                    let g = self.rx_gain_x1000.load(Ordering::Relaxed) as f32 / 1000.0;
+                    if (g - 1.0).abs() > 0.01 {
+                        let scaled: Vec<i16> = pcm
+                            .iter()
+                            .map(|&s| (s as f32 * g).clamp(i16::MIN as f32, i16::MAX as f32) as i16)
+                            .collect();
+                        pb.enqueue(&scaled);
+                        return;
+                    }
+                }
                 pb.enqueue(pcm);
             }
         }

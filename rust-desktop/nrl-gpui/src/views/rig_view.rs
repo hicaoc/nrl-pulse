@@ -145,6 +145,7 @@ fn render_realistic_faceplate(state: &AppState, cx: &mut Context<AppState>) -> i
                                         .items_center()
                                         .gap(px(10.0))
                                         .text_size(px(10.0))
+                                        .child(led_pill("PWR", if r.rig_power_on { rgb(0x32e67a).into() } else { rgb(0x475060).into() }))
                                         .child(led_pill("LINK", if r.demo_mode || state.nrl_snapshot.connection == "connected" { rgb(0x32e67a).into() } else { rgb(0x475060).into() }))
                                         .child(led_pill(if is_tx { "TX" } else { "RX" }, if is_tx { rgb(0xff453a).into() } else { rgb(0x32e67a).into() }))
                                         .when(r.demo_mode, |el| el.child(led_pill("DEMO", rgb(0x38bdf8).into())))
@@ -164,6 +165,22 @@ fn render_realistic_faceplate(state: &AppState, cx: &mut Context<AppState>) -> i
                                 .flex()
                                 .items_center()
                                 .gap(px(6.0))
+                                .child(fp_tool_btn(
+                                    "rig-fp-pwr-on",
+                                    if zh { "⏻ 开机" } else { "⏻ ON" },
+                                    r.rig_power_on,
+                                    rgb(0x32e67a).into(),
+                                    cx,
+                                    |this, cx| this.rig_toggle("PWR_ON", cx),
+                                ))
+                                .child(fp_tool_btn(
+                                    "rig-fp-pwr-off",
+                                    if zh { "⏻ 关机" } else { "⏻ OFF" },
+                                    !r.rig_power_on,
+                                    rgb(0xff453a).into(),
+                                    cx,
+                                    |this, cx| this.rig_toggle("PWR_OFF", cx),
+                                ))
                                 .child(fp_tool_btn("rig-fp-demo", if zh { "演示" } else { "DEMO" }, r.demo_mode, rgb(0x38bdf8).into(), cx, |this, cx| {
                                     this.rig.demo_mode = !this.rig.demo_mode;
                                     cx.notify();
@@ -543,8 +560,10 @@ fn render_realistic_faceplate(state: &AppState, cx: &mut Context<AppState>) -> i
                                 // Hardware LED Key Matrix Deck
                                 .child(
                                     div()
+                                        .id("rig-fp-funcs-scroll")
                                         .flex_1()
                                         .min_h_0()
+                                        .overflow_y_scroll()
                                         .p(px(12.0))
                                         .rounded(px(12.0))
                                         .bg(rgb(0x181c23))
@@ -617,7 +636,8 @@ fn render_realistic_faceplate(state: &AppState, cx: &mut Context<AppState>) -> i
                                                     el.child(hw_key("rig-atu", if r.tuner { "ATU ON" } else { "ATU" }, r.tuner, rgb(0x32e67a).into(), cx, |this, cx| this.rig_toggle("ATU", cx)))
                                                         .child(hw_key("rig-tune", if r.tuning { "TUNING" } else { "TUNE" }, r.tuning, rgb(0xffbc1a).into(), cx, |this, cx| this.rig_toggle("TUNE", cx)))
                                                 }),
-                                        ),
+                                        )
+                                        .child(render_rig_aux_panel(state, true, zh, cx)),
                                 )
                                 // Optional collapsible HEX console
                                 .when(r.show_hex_console, |el| {
@@ -855,6 +875,22 @@ fn render_modern_card(state: &AppState, cx: &mut Context<AppState>) -> impl Into
                         .items_center()
                         .gap(px(6.0))
                         .flex_shrink_0()
+                        .child(card_tool_btn(
+                            "rig-card-top-pon",
+                            if zh { "⏻ 开机" } else { "⏻ ON" },
+                            r.rig_power_on,
+                            p.ok,
+                            cx,
+                            |this, cx| this.rig_toggle("PWR_ON", cx),
+                        ))
+                        .child(card_tool_btn(
+                            "rig-card-top-poff",
+                            if zh { "⏻ 关机" } else { "⏻ OFF" },
+                            !r.rig_power_on,
+                            p.tx,
+                            cx,
+                            |this, cx| this.rig_toggle("PWR_OFF", cx),
+                        ))
                         .child(card_tool_btn("rig-card-demo", if zh { "演示" } else { "DEMO" }, r.demo_mode, p.fmo, cx, |this, cx| {
                             this.rig.demo_mode = !this.rig.demo_mode;
                             cx.notify();
@@ -1293,8 +1329,8 @@ fn render_modern_card(state: &AppState, cx: &mut Context<AppState>) -> impl Into
                                             div()
                                                 .flex()
                                                 .gap(px(6.0))
-                                                .child(card_chip("rig-card-pon", "PWR ON", r.rig_power_on, p.ok, p.ok_soft, cx, |this, cx| this.rig_toggle("PWR_ON", cx)))
-                                                .child(card_chip("rig-card-poff", "OFF", !r.rig_power_on, p.tx, p.tx_soft, cx, |this, cx| this.rig_toggle("PWR_OFF", cx))),
+                                                .child(card_chip("rig-card-pon", if zh { "开机" } else { "PWR ON" }, r.rig_power_on, p.ok, p.ok_soft, cx, |this, cx| this.rig_toggle("PWR_ON", cx)))
+                                                .child(card_chip("rig-card-poff", if zh { "关机" } else { "OFF" }, !r.rig_power_on, p.tx, p.tx_soft, cx, |this, cx| this.rig_toggle("PWR_OFF", cx))),
                                         ),
                                 )
                                 .child(
@@ -1315,7 +1351,8 @@ fn render_modern_card(state: &AppState, cx: &mut Context<AppState>) -> impl Into
                                             el.child(card_chip("rig-card-atu", if r.tuner { "ATU ON" } else { "ATU" }, r.tuner, p.ok, p.ok_soft, cx, |this, cx| this.rig_toggle("ATU", cx)))
                                                 .child(card_chip("rig-card-tune", if r.tuning { "TUNING" } else { "TUNE" }, r.tuning, p.warn, p.warn_soft, cx, |this, cx| this.rig_toggle("TUNE", cx)))
                                         }),
-                                ),
+                                )
+                                .child(render_rig_aux_panel(state, false, zh, cx)),
                         )
                         // Optional collapsible HEX console
                         .when(r.show_hex_console, |el| {
@@ -1687,4 +1724,324 @@ fn dial_side_btn(
         .child(div().w(px(20.0)).h(px(2.5)).rounded_full().bg(if active { accent } else { rgb(0x3a414e).into() }))
         .child(div().text_xs().font_weight(gpui_kit::FontWeight::BOLD).text_color(if active { accent } else { rgb(0xffffff).into() }).child(big.to_string()))
         .into_any_element()
+}
+
+fn render_rig_aux_panel(
+    state: &AppState,
+    realistic: bool,
+    zh: bool,
+    cx: &mut Context<AppState>,
+) -> impl IntoElement + use<> {
+    let p = palette();
+    let prefix = if realistic { "rig-fp" } else { "rig-card" };
+    let border_col: Hsla = if realistic { rgb(0x3e4654).into() } else { p.border };
+    let bg_item: Hsla = if realistic { rgb(0x232933).into() } else { p.elevated };
+    let text_main: Hsla = if realistic { rgb(0xe5e7eb).into() } else { p.text };
+    let text_muted: Hsla = if realistic { rgb(0x6b7688).into() } else { p.text_muted };
+    let ok_col: Hsla = if realistic { rgb(0x32e67a).into() } else { p.ok };
+    let az_col: Hsla = if realistic { rgb(0xffbc1a).into() } else { p.nrl };
+    let el_col: Hsla = if realistic { rgb(0x38bdf8).into() } else { p.fmo };
+    let stop_col: Hsla = if realistic { rgb(0xff453a).into() } else { p.tx };
+
+    let rot = &state.rotator;
+    let rot_ch = state.config.rotator.sub_channel;
+    let rot_is_tcp = state.config.rotator.transport == "tcp";
+    let sw_ch = state.config.antenna_switch.sub_channel;
+
+    let dirs: &[(&str, f32)] = &[
+        ("N 0°", 0.0),
+        ("NE 45°", 45.0),
+        ("E 90°", 90.0),
+        ("SE 135°", 135.0),
+        ("S 180°", 180.0),
+        ("SW 225°", 225.0),
+        ("W 270°", 270.0),
+        ("NW 315°", 315.0),
+    ];
+
+    let mut rot_ch_chips = Vec::new();
+    for ch in 1u8..=4u8 {
+        let sel = rot_ch == ch && !rot_is_tcp;
+        rot_ch_chips.push(
+            div()
+                .id(gpui_kit::SharedString::from(format!("{prefix}-rch-{ch}")))
+                .px(px(6.0))
+                .py(px(2.0))
+                .rounded(px(4.0))
+                .cursor_pointer()
+                .border_1()
+                .bg(if sel { az_col.opacity(0.2) } else { bg_item })
+                .border_color(if sel { az_col } else { border_col })
+                .text_size(px(9.5))
+                .text_color(if sel { az_col } else { text_muted })
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.set_rotator_transport("nrl", cx);
+                    this.set_rotator_subchannel(ch, cx);
+                }))
+                .child(format!("ch{ch}")),
+        );
+    }
+
+    let mut spd_chips = Vec::new();
+    for sp in 1u8..=4u8 {
+        let sel = rot.speed == sp;
+        spd_chips.push(
+            div()
+                .id(gpui_kit::SharedString::from(format!("{prefix}-rspd-{sp}")))
+                .px(px(6.0))
+                .py(px(2.0))
+                .rounded(px(4.0))
+                .cursor_pointer()
+                .border_1()
+                .bg(if sel { el_col.opacity(0.2) } else { bg_item })
+                .border_color(if sel { el_col } else { border_col })
+                .text_size(px(9.5))
+                .text_color(if sel { el_col } else { text_muted })
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.rotator_set_speed(sp, cx);
+                }))
+                .child(format!("X{sp}")),
+        );
+    }
+
+    let mut dir_btns = Vec::new();
+    for (idx, (label, deg)) in dirs.iter().enumerate() {
+        let d = *deg;
+        dir_btns.push(
+            div()
+                .id(gpui_kit::SharedString::from(format!("{prefix}-rdir-{idx}")))
+                .px(px(7.0))
+                .py(px(3.0))
+                .rounded(px(5.0))
+                .cursor_pointer()
+                .bg(bg_item)
+                .border_1()
+                .border_color(border_col)
+                .text_size(px(9.5))
+                .text_color(text_main)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.rotator_goto(d, None, cx);
+                }))
+                .child(*label),
+        );
+    }
+
+    let mut sw_ch_chips = Vec::new();
+    for ch in 1u8..=4u8 {
+        let sel = sw_ch == ch;
+        sw_ch_chips.push(
+            div()
+                .id(gpui_kit::SharedString::from(format!("{prefix}-swch-{ch}")))
+                .px(px(6.0))
+                .py(px(2.0))
+                .rounded(px(4.0))
+                .cursor_pointer()
+                .border_1()
+                .bg(if sel { el_col.opacity(0.2) } else { bg_item })
+                .border_color(if sel { el_col } else { border_col })
+                .text_size(px(9.5))
+                .text_color(if sel { el_col } else { text_muted })
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.set_switch_subchannel(ch, cx);
+                }))
+                .child(format!("ch{ch}")),
+        );
+    }
+
+    let mut ant_btns = Vec::new();
+    for (idx, preset) in state.config.antenna_switch.presets.iter().enumerate() {
+        let payload = preset.payload.clone();
+        let hex = preset.hex;
+        ant_btns.push(
+            div()
+                .id(gpui_kit::SharedString::from(format!("{prefix}-ant-{idx}")))
+                .px(px(9.0))
+                .py(px(3.5))
+                .rounded(px(5.0))
+                .cursor_pointer()
+                .bg(bg_item)
+                .border_1()
+                .border_color(border_col)
+                .text_size(px(10.0))
+                .font_weight(gpui_kit::FontWeight::MEDIUM)
+                .text_color(text_main)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.send_switch_preset(payload.clone(), hex, cx);
+                }))
+                .child(preset.label.clone()),
+        );
+    }
+
+    div()
+        .pt(px(8.0))
+        .mt(px(4.0))
+        .border_t_1()
+        .border_color(border_col)
+        .flex()
+        .flex_col()
+        .gap(px(8.0))
+        // Rotator header
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .justify_between()
+                .gap(px(6.0))
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(
+                            div()
+                                .text_size(px(9.5))
+                                .font_weight(gpui_kit::FontWeight::BOLD)
+                                .text_color(text_muted)
+                                .child(if zh { "旋转器 · GS-232B" } else { "ROTATOR · GS-232B" }),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.5))
+                                .font_weight(gpui_kit::FontWeight::BOLD)
+                                .text_color(az_col)
+                                .child(format!("AZ {:05.1}°", rot.az_deg)),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.0))
+                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                .text_color(el_col)
+                                .child(format!("EL {:04.1}°", rot.el_deg)),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .items_center()
+                        .gap(px(5.0))
+                        .child(div().flex().gap(px(3.0)).children(rot_ch_chips))
+                        .child(div().flex().gap(px(3.0)).children(spd_chips))
+                        .child(
+                            div()
+                                .id(gpui_kit::SharedString::from(format!("{prefix}-rpoll")))
+                                .px(px(7.0))
+                                .py(px(2.0))
+                                .rounded(px(4.0))
+                                .cursor_pointer()
+                                .bg(bg_item)
+                                .border_1()
+                                .border_color(border_col)
+                                .text_size(px(9.5))
+                                .text_color(text_main)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.rotator_poll_now(cx);
+                                }))
+                                .child("C2"),
+                        )
+                        .child(
+                            div()
+                                .id(gpui_kit::SharedString::from(format!("{prefix}-rstop")))
+                                .px(px(7.0))
+                                .py(px(2.0))
+                                .rounded(px(4.0))
+                                .cursor_pointer()
+                                .bg(stop_col.opacity(0.2))
+                                .border_1()
+                                .border_color(stop_col)
+                                .text_size(px(9.5))
+                                .text_color(stop_col)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.rotator_stop_now(cx);
+                                }))
+                                .child(if zh { "急停" } else { "STOP" }),
+                        )
+                        .child(
+                            div()
+                                .id(gpui_kit::SharedString::from(format!("{prefix}-rotctld")))
+                                .px(px(7.0))
+                                .py(px(2.0))
+                                .rounded(px(4.0))
+                                .cursor_pointer()
+                                .bg(if rot.running { ok_col.opacity(0.2) } else { bg_item })
+                                .border_1()
+                                .border_color(if rot.running { ok_col } else { border_col })
+                                .text_size(px(9.5))
+                                .text_color(if rot.running { ok_col } else { text_main })
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.toggle_rotctld(cx);
+                                }))
+                                .child(if rot.running { "rotctld ON" } else { "rotctld" }),
+                        ),
+                ),
+        )
+        .child(div().flex().flex_wrap().gap(px(5.0)).children(dir_btns))
+        .when(!rot.last_reply.is_empty(), |el| {
+            el.child(
+                div()
+                    .text_size(px(9.5))
+                    .text_color(text_muted)
+                    .child(format!("ROT RX: {}", rot.last_reply)),
+            )
+        })
+        // Antenna Switch row
+        .child(
+            div()
+                .pt(px(4.0))
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .justify_between()
+                .gap(px(6.0))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.0))
+                        .child(
+                            div()
+                                .text_size(px(9.5))
+                                .font_weight(gpui_kit::FontWeight::BOLD)
+                                .text_color(text_muted)
+                                .child(if zh { "天线切换器" } else { "ANT SWITCH" }),
+                        )
+                        .child(div().flex().gap(px(3.0)).children(sw_ch_chips)),
+                )
+                .child(
+                    div()
+                        .id(gpui_kit::SharedString::from(format!("{prefix}-tsync")))
+                        .px(px(7.0))
+                        .py(px(2.0))
+                        .rounded(px(4.0))
+                        .cursor_pointer()
+                        .bg(bg_item)
+                        .border_1()
+                        .border_color(border_col)
+                        .text_size(px(9.5))
+                        .text_color(text_muted)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.refresh_remote_tcp_targets(cx);
+                        }))
+                        .child(if zh { "刷新目标" } else { "Sync" }),
+                ),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap(px(5.0))
+                .children(ant_btns)
+                .when(!state.last_switch_reply.is_empty(), |el| {
+                    el.child(
+                        div()
+                            .ml(px(6.0))
+                            .text_size(px(9.5))
+                            .text_color(ok_col)
+                            .child(format!("SW RX: {}", state.last_switch_reply)),
+                    )
+                }),
+        )
 }

@@ -15,6 +15,8 @@ pub mod nrl;
 pub mod opus;
 pub mod platform;
 pub mod recordings;
+pub mod rigctld;
+pub mod rotctld;
 pub mod runtime;
 pub mod serial_tunnel;
 pub mod udp;

@@ -340,6 +340,7 @@ pub struct SerialFrameEntry {
 pub struct SerialUiState {
     pub draft: nrl_core::config::SerialTunnelConfig,
     pub available_ports: Vec<String>,
+    pub com0com_pairs: Vec<nrl_core::models::Com0ComPair>,
     pub frames: Vec<SerialFrameEntry>,
     pub display_fmt: SerialDisplayFmt,
     pub paused: bool,
@@ -360,6 +361,7 @@ pub struct SerialUiState {
 impl SerialUiState {
     pub fn from_config(cfg: &nrl_core::config::SerialTunnelConfig) -> Self {
         let ports = nrl_core::serial_tunnel::available_port_names();
+        let com0com_pairs = nrl_core::serial_tunnel::detect_com0com_pairs();
         let mut draft = cfg.clone();
         if draft.port_name.trim().is_empty() {
             if let Some(first) = ports.first() {
@@ -369,6 +371,7 @@ impl SerialUiState {
         Self {
             draft,
             available_ports: ports,
+            com0com_pairs,
             frames: Vec::new(),
             display_fmt: SerialDisplayFmt::Both,
             paused: false,
@@ -891,6 +894,12 @@ pub struct AppState {
     pub fmo_logs: Vec<TimelineEvent>,
     pub chat_messages: Vec<ChatMessageEvent>,
     pub serial_tunnel: SerialTunnelSnapshot,
+    pub rigctld: nrl_core::models::RigctldSnapshot,
+    pub remote_ctrl: nrl_core::models::RemoteCtrlLines,
+    pub remote_tcp_targets: Vec<nrl_core::models::RemoteTcpTarget>,
+    pub rotator: nrl_core::models::RotatorSnapshot,
+    pub subch_proxy: nrl_core::models::SubChProxySnapshot,
+    pub last_switch_reply: String,
     pub nrl_rx_peak: f32,
     pub nrl_tx_peak: f32,
     pub fmo_rx_peak: f32,
@@ -1070,12 +1079,35 @@ impl AppState {
             update_status: UpdateStatus::Idle,
             floating_ptt_open: false,
             mode_themes: ui_prefs.mode_themes,
-            config,
+            config: config.clone(),
             nrl_snapshot: initial_snap,
             nrl_logs: Vec::new(),
             fmo_logs: Vec::new(),
             chat_messages: Vec::new(),
             serial_tunnel: serial_snap,
+            rigctld: nrl_core::models::RigctldSnapshot {
+                bind_addr: config.rigctld_bind.clone(),
+                port: config.rigctld_port,
+                civ_addr: config.rigctld_civ_addr,
+                ..Default::default()
+            },
+            remote_ctrl: nrl_core::models::RemoteCtrlLines::default(),
+            remote_tcp_targets: Vec::new(),
+            rotator: nrl_core::models::RotatorSnapshot {
+                bind_addr: config.rotator.bind_addr.clone(),
+                port: config.rotator.port,
+                transport: config.rotator.transport.clone(),
+                sub_channel: config.rotator.sub_channel,
+                speed: config.rotator.speed,
+                ..Default::default()
+            },
+            subch_proxy: nrl_core::models::SubChProxySnapshot {
+                bind_addr: config.tcp_map.bind_addr.clone(),
+                local_port: config.tcp_map.local_port,
+                sub_channel: config.tcp_map.sub_channel,
+                ..Default::default()
+            },
+            last_switch_reply: String::new(),
             nrl_rx_peak: 0.0,
             nrl_tx_peak: 0.0,
             fmo_rx_peak: 0.0,
@@ -2124,6 +2156,49 @@ impl AppState {
                     self.config = cfg;
                 }
             }
+            "runtime://rigctld-state" => {
+                if let Ok(st) = serde_json::from_value::<nrl_core::models::RigctldSnapshot>(payload)
+                {
+                    if st.frequency_hz > 0 && st.frequency_hz != self.rig.frequency_hz {
+                        self.rig.frequency_hz = st.frequency_hz;
+                    }
+                    if !st.mode.is_empty() && st.mode != self.rig.mode {
+                        let mapped = match st.mode.as_str() {
+                            "PKTUSB" | "USB-D" => "USB",
+                            "PKTLSB" | "LSB-D" => "LSB",
+                            other => other,
+                        };
+                        if matches!(mapped, "LSB" | "USB" | "AM" | "CW" | "RTTY" | "FM") {
+                            self.rig.mode = mapped.to_string();
+                        }
+                    }
+                    self.rigctld = st;
+                }
+            }
+            "runtime://remote-ctrl" => {
+                if let Ok(st) = serde_json::from_value::<nrl_core::models::RemoteCtrlLines>(payload)
+                {
+                    self.remote_ctrl = st;
+                }
+            }
+            "runtime://remote-tcp-targets" => {
+                if let Ok(list) =
+                    serde_json::from_value::<Vec<nrl_core::models::RemoteTcpTarget>>(payload)
+                {
+                    self.remote_tcp_targets = list;
+                }
+            }
+            "runtime://rotctld-state" => {
+                if let Ok(st) = serde_json::from_value::<nrl_core::models::RotatorSnapshot>(payload)
+                {
+                    self.rotator = st;
+                }
+            }
+            "runtime://switch-reply" => {
+                if let Some(s) = payload.as_str() {
+                    self.last_switch_reply = s.to_string();
+                }
+            }
             "runtime://serial-tunnel" => {
                 if let Ok(st) = serde_json::from_value::<SerialTunnelSnapshot>(payload) {
                     if st.rx_bytes > self.serial_tunnel.rx_bytes {
@@ -2503,6 +2578,7 @@ impl AppState {
         let bcd = encode_civ_freq_bcd(clamped);
         let frame = self.civ_frame(0x05, None, &bcd);
         self.send_rig_civ(frame, cx);
+        self.sync_rigctld_state();
         cx.notify();
     }
 
@@ -2519,7 +2595,24 @@ impl AppState {
         };
         let frame = self.civ_frame(0x06, None, &[code, self.rig.filter_idx]);
         self.send_rig_civ(frame, cx);
+        self.sync_rigctld_state();
         cx.notify();
+    }
+
+    fn sync_rigctld_state(&self) {
+        let rt = self.rt.clone();
+        let runtime = self.runtime.clone();
+        let freq = self.rig.frequency_hz;
+        let mode = self.rig.mode.clone();
+        let s_meter = self.rig.s_meter;
+        let profile = &RIG_CATALOG[self.rig.profile_idx.min(RIG_CATALOG.len() - 1)];
+        let civ = profile.civ_addr;
+        let is_yaesu = profile.is_yaesu;
+        rt.spawn(async move {
+            runtime
+                .sync_rigctld_from_ui(freq, &mode, s_meter, civ, is_yaesu)
+                .await;
+        });
     }
 
     pub fn rig_set_pot(&mut self, kind: RigPotKind, pct: u32, cx: &mut Context<Self>) {
@@ -2621,13 +2714,78 @@ impl AppState {
             }
             "PWR_ON" => {
                 self.rig.rig_power_on = true;
-                let frame = self.civ_frame(0x18, None, &[0x01]);
-                self.send_rig_civ(frame, cx);
+                let profile = &RIG_CATALOG[self.rig.profile_idx.min(RIG_CATALOG.len() - 1)];
+                let is_yaesu = profile.is_yaesu;
+                let addr = profile.civ_addr;
+                let model = profile.model;
+                if is_yaesu {
+                    self.rig_push_hex_log("TX", "PS1; (×2 Yaesu wakeup)".into());
+                    if !self.rig.demo_mode {
+                        let rt = self.rt.clone();
+                        let runtime = self.runtime.clone();
+                        cx.spawn(async move |_, _| {
+                            let _ = rt
+                                .spawn(async move {
+                                    let _ = runtime.send_serial_tunnel_bytes(b"PS1;".to_vec()).await;
+                                    tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+                                    let _ = runtime.send_serial_tunnel_bytes(b"PS1;".to_vec()).await;
+                                })
+                                .await;
+                        })
+                        .detach();
+                    }
+                } else {
+                    let mut frame = vec![0xFEu8; 32];
+                    frame.extend_from_slice(&self.civ_frame(0x18, None, &[0x01]));
+                    self.rig_push_hex_log(
+                        "TX",
+                        format!("FE×32 + FE FE {addr:02X} E0 18 01 FD"),
+                    );
+                    if !self.rig.demo_mode {
+                        let rt = self.rt.clone();
+                        let runtime = self.runtime.clone();
+                        cx.spawn(async move |_, _| {
+                            let _ = rt
+                                .spawn(async move { runtime.send_serial_tunnel_bytes(frame).await })
+                                .await;
+                        })
+                        .detach();
+                    }
+                }
+                let msg = if self.zh() {
+                    format!("已发送 {model} 开机指令")
+                } else {
+                    format!("Sent power-on command to {model}")
+                };
+                self.set_toast(msg, false, cx);
             }
             "PWR_OFF" => {
                 self.rig.rig_power_on = false;
-                let frame = self.civ_frame(0x18, None, &[0x00]);
-                self.send_rig_civ(frame, cx);
+                let profile = &RIG_CATALOG[self.rig.profile_idx.min(RIG_CATALOG.len() - 1)];
+                let is_yaesu = profile.is_yaesu;
+                let model = profile.model;
+                if is_yaesu {
+                    self.rig_push_hex_log("TX", "PS0; (Yaesu power off)".into());
+                    if !self.rig.demo_mode {
+                        let rt = self.rt.clone();
+                        let runtime = self.runtime.clone();
+                        cx.spawn(async move |_, _| {
+                            let _ = rt
+                                .spawn(async move { runtime.send_serial_tunnel_bytes(b"PS0;".to_vec()).await })
+                                .await;
+                        })
+                        .detach();
+                    }
+                } else {
+                    let frame = self.civ_frame(0x18, None, &[0x00]);
+                    self.send_rig_civ(frame, cx);
+                }
+                let msg = if self.zh() {
+                    format!("已发送 {model} 关机指令")
+                } else {
+                    format!("Sent power-off command to {model}")
+                };
+                self.set_toast(msg, false, cx);
             }
             _ => {}
         }
@@ -4322,6 +4480,7 @@ impl AppState {
     // --------------------------------------------------------- Serial Tunnel
     pub fn refresh_serial_ports(&mut self, cx: &mut Context<Self>) {
         let ports = nrl_core::serial_tunnel::available_port_names();
+        let pairs = nrl_core::serial_tunnel::detect_com0com_pairs();
         if self.serial.draft.port_name.trim().is_empty() {
             if let Some(first) = ports.first() {
                 self.serial.draft.port_name = first.clone();
@@ -4329,7 +4488,516 @@ impl AppState {
             }
         }
         self.serial.available_ports = ports;
+        self.serial.com0com_pairs = pairs;
+        self.refresh_audio_devices(cx);
         cx.notify();
+    }
+
+    pub fn set_serial_mode(&mut self, mode: &str, cx: &mut Context<Self>) {
+        if matches!(mode, "physical" | "virtual" | "tcp") {
+            self.serial.draft.mode = mode.to_string();
+            if mode == "virtual" && cfg!(target_os = "windows") {
+                if let Some(pair) = self.serial.com0com_pairs.first() {
+                    self.serial.draft.port_name = pair.port_a.clone();
+                    self.serial.port_input_sync_dirty = true;
+                }
+            }
+            if mode == "virtual" && cfg!(unix) && self.serial.draft.virtual_symlink.trim().is_empty() {
+                self.serial.draft.virtual_symlink = "/tmp/nrl-com0".into();
+            }
+            cx.notify();
+        }
+    }
+
+    pub fn select_com0com_pair(&mut self, port_a: String, cx: &mut Context<Self>) {
+        self.serial.draft.mode = "virtual".into();
+        self.serial.draft.port_name = port_a;
+        self.serial.port_input_sync_dirty = true;
+        cx.notify();
+    }
+
+    pub fn toggle_rigctld(&mut self, cx: &mut Context<Self>) {
+        let running = self.rigctld.running;
+        let rt = self.rt.clone();
+        let runtime = self.runtime.clone();
+        if running {
+            cx.spawn(async move |this, cx| {
+                if let Ok(snap) = rt.spawn(async move { runtime.stop_rigctld().await }).await {
+                    let _ = this.update(cx, |s, cx| {
+                        s.rigctld = snap;
+                        s.set_toast(
+                            s.tr("rigctld 服务已停止", "rigctld server stopped").to_string(),
+                            false,
+                            cx,
+                        );
+                        cx.notify();
+                    });
+                }
+            })
+            .detach();
+            return;
+        }
+        let bind = self.config.rigctld_bind.clone();
+        let port = if self.config.rigctld_port == 0 {
+            4532
+        } else {
+            self.config.rigctld_port
+        };
+        let profile = &RIG_CATALOG[self.rig.profile_idx.min(RIG_CATALOG.len() - 1)];
+        let civ = profile.civ_addr;
+        let is_yaesu = profile.is_yaesu;
+        let link_ptt = self.config.rigctld_link_nrl_ptt;
+        let init_freq = self.rig.frequency_hz;
+        let init_mode = self.rig.mode.clone();
+
+        cx.spawn(async move |this, cx| {
+            let res = rt
+                .spawn(async move {
+                    runtime
+                        .start_rigctld(bind, port, civ, is_yaesu, link_ptt, init_freq, init_mode)
+                        .await
+                })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                match res {
+                    Ok(Ok(snap)) => {
+                        let msg = if s.zh() {
+                            format!(
+                                "rigctld 已启动：{}:{} (WSJT-X 选 Hamlib NET rigctl)",
+                                snap.bind_addr, snap.port
+                            )
+                        } else {
+                            format!(
+                                "rigctld started at {}:{} (WSJT-X: Hamlib NET rigctl)",
+                                snap.bind_addr, snap.port
+                            )
+                        };
+                        s.rigctld = snap;
+                        s.set_toast(msg, false, cx);
+                    }
+                    Ok(Err(e)) => {
+                        s.rigctld.last_error = e.clone();
+                        s.set_toast(e, true, cx);
+                    }
+                    Err(e) => {
+                        s.set_toast(e.to_string(), true, cx);
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn set_rigctld_link_ptt(&mut self, link: bool, cx: &mut Context<Self>) {
+        self.config.rigctld_link_nrl_ptt = link;
+        let _ = nrl_core::config::save(&self.handle, &self.config);
+        cx.notify();
+    }
+
+    pub fn toggle_remote_hard_ptt(&mut self, cx: &mut Context<Self>) {
+        let next = !self.remote_ctrl.ptt_tx;
+        let dtr = self.remote_ctrl.dtr;
+        let rts = self.remote_ctrl.rts;
+        let rt = self.rt.clone();
+        let runtime = self.runtime.clone();
+        cx.spawn(async move |this, cx| {
+            let res = rt
+                .spawn(async move { runtime.send_ctrl_lines(dtr, rts, next).await })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                if let Ok(Err(e)) = res {
+                    s.set_toast(e, true, cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn refresh_remote_tcp_targets(&mut self, cx: &mut Context<Self>) {
+        let rt = self.rt.clone();
+        let runtime = self.runtime.clone();
+        cx.spawn(async move |this, cx| {
+            let res = rt
+                .spawn(async move { runtime.query_remote_tcp_targets().await })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                match res {
+                    Ok(Ok(())) => {
+                        let msg = if s.zh() {
+                            "已发送 ESP32 子通道目录查询 (ch=254)"
+                        } else {
+                            "Queried ESP32 TCP target directory (ch=254)"
+                        };
+                        s.set_toast(msg.to_string(), false, cx);
+                    }
+                    Ok(Err(e)) => s.set_toast(e, true, cx),
+                    Err(e) => s.set_toast(e.to_string(), true, cx),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn set_rotator_subchannel(&mut self, ch: u8, cx: &mut Context<Self>) {
+        self.config.rotator.sub_channel = ch.clamp(1, 249);
+        self.rotator.sub_channel = self.config.rotator.sub_channel;
+        let _ = nrl_core::config::save(&self.handle, &self.config);
+        cx.notify();
+    }
+
+    pub fn set_rotator_transport(&mut self, transport: &str, cx: &mut Context<Self>) {
+        self.config.rotator.transport = if transport == "tcp" {
+            "tcp".into()
+        } else {
+            "nrl".into()
+        };
+        self.rotator.transport = self.config.rotator.transport.clone();
+        let _ = nrl_core::config::save(&self.handle, &self.config);
+        cx.notify();
+    }
+
+    pub fn toggle_rotctld(&mut self, cx: &mut Context<Self>) {
+        let rt = self.rt.clone();
+        let runtime = self.runtime.clone();
+        if self.rotator.running {
+            cx.spawn(async move |this, cx| {
+                let res = rt.spawn(async move { runtime.stop_rotctld().await }).await;
+                let _ = this.update(cx, |s, cx| {
+                    if let Ok(snap) = res {
+                        s.rotator = snap;
+                    }
+                    let msg = if s.zh() { "rotctld 已停止" } else { "rotctld stopped" };
+                    s.set_toast(msg.to_string(), false, cx);
+                    cx.notify();
+                });
+            })
+            .detach();
+            return;
+        }
+        let cfg = self.config.rotator.clone();
+        cx.spawn(async move |this, cx| {
+            let res = rt
+                .spawn(async move {
+                    runtime
+                        .start_rotctld(
+                            cfg.bind_addr,
+                            cfg.port,
+                            cfg.transport,
+                            cfg.sub_channel,
+                            cfg.direct_host,
+                            cfg.direct_port,
+                            cfg.speed,
+                        )
+                        .await
+                })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                match res {
+                    Ok(Ok(snap)) => {
+                        let msg = if s.zh() {
+                            format!("rotctld 已启动：{}:{} (GS-232B ch={})", snap.bind_addr, snap.port, snap.sub_channel)
+                        } else {
+                            format!("rotctld started at {}:{} (GS-232B ch={})", snap.bind_addr, snap.port, snap.sub_channel)
+                        };
+                        s.rotator = snap;
+                        s.set_toast(msg, false, cx);
+                    }
+                    Ok(Err(e)) => {
+                        s.rotator.last_error = e.clone();
+                        s.set_toast(e, true, cx);
+                    }
+                    Err(e) => s.set_toast(e.to_string(), true, cx),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn rotator_goto(&mut self, az: f32, el: Option<f32>, cx: &mut Context<Self>) {
+        self.rotator.target_az = az.rem_euclid(360.0);
+        if let Some(e) = el {
+            self.rotator.target_el = e.clamp(0.0, 180.0);
+        }
+        let rt = self.rt.clone();
+        let runtime = self.runtime.clone();
+        let ch = self.config.rotator.sub_channel.clamp(1, 249);
+        let cmd = match el {
+            Some(e) => nrl_core::rotctld::gs232b_cmd_set_az_el(az, e),
+            None => nrl_core::rotctld::gs232b_cmd_set_az(az),
+        };
+        let is_tcp = self.config.rotator.transport == "tcp";
+        cx.spawn(async move |this, cx| {
+            let res = rt
+                .spawn(async move {
+                    if is_tcp {
+                        runtime.rotator_goto(az, el).await;
+                        Ok(())
+                    } else {
+                        runtime.send_subchannel_bytes(ch, cmd).await
+                    }
+                })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                if let Ok(Err(e)) = res {
+                    s.set_toast(e, true, cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn rotator_stop_now(&mut self, cx: &mut Context<Self>) {
+        let rt = self.rt.clone();
+        let runtime = self.runtime.clone();
+        let ch = self.config.rotator.sub_channel.clamp(1, 249);
+        let is_tcp = self.config.rotator.transport == "tcp";
+        cx.spawn(async move |this, cx| {
+            let res = rt
+                .spawn(async move {
+                    if is_tcp {
+                        runtime.rotator_stop().await;
+                        Ok(())
+                    } else {
+                        runtime
+                            .send_subchannel_bytes(ch, nrl_core::rotctld::gs232b_cmd_stop())
+                            .await
+                    }
+                })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                if let Ok(Err(e)) = res {
+                    s.set_toast(e, true, cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn rotator_poll_now(&mut self, cx: &mut Context<Self>) {
+        let rt = self.rt.clone();
+        let runtime = self.runtime.clone();
+        let ch = self.config.rotator.sub_channel.clamp(1, 249);
+        let is_tcp = self.config.rotator.transport == "tcp";
+        cx.spawn(async move |this, cx| {
+            let res = rt
+                .spawn(async move {
+                    if is_tcp {
+                        runtime.rotator_poll().await;
+                        Ok(())
+                    } else {
+                        runtime
+                            .send_subchannel_bytes(ch, nrl_core::rotctld::gs232b_cmd_poll())
+                            .await
+                    }
+                })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                if let Ok(Err(e)) = res {
+                    s.set_toast(e, true, cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn rotator_set_speed(&mut self, speed: u8, cx: &mut Context<Self>) {
+        let sp = speed.clamp(1, 4);
+        self.config.rotator.speed = sp;
+        self.rotator.speed = sp;
+        let _ = nrl_core::config::save(&self.handle, &self.config);
+        let rt = self.rt.clone();
+        let runtime = self.runtime.clone();
+        let ch = self.config.rotator.sub_channel.clamp(1, 249);
+        let is_tcp = self.config.rotator.transport == "tcp";
+        cx.spawn(async move |this, cx| {
+            let _ = rt
+                .spawn(async move {
+                    if is_tcp {
+                        runtime.rotator_set_speed(sp).await;
+                    } else {
+                        let _ = runtime
+                            .send_subchannel_bytes(ch, nrl_core::rotctld::gs232b_cmd_speed(sp))
+                            .await;
+                    }
+                })
+                .await;
+            let _ = this.update(cx, |_s, cx| cx.notify());
+        })
+        .detach();
+    }
+
+    pub fn set_switch_subchannel(&mut self, ch: u8, cx: &mut Context<Self>) {
+        self.config.antenna_switch.sub_channel = ch.clamp(1, 249);
+        let _ = nrl_core::config::save(&self.handle, &self.config);
+        cx.notify();
+    }
+
+    pub fn send_switch_preset(&mut self, payload: String, hex: bool, cx: &mut Context<Self>) {
+        let bytes = if hex {
+            let clean: String = payload.chars().filter(|c| c.is_ascii_hexdigit()).collect();
+            let mut out = Vec::new();
+            let b = clean.as_bytes();
+            let mut i = 0;
+            while i + 1 < b.len() {
+                if let Ok(v) = u8::from_str_radix(&clean[i..i + 2], 16) {
+                    out.push(v);
+                }
+                i += 2;
+            }
+            out
+        } else {
+            payload.into_bytes()
+        };
+        if bytes.is_empty() {
+            return;
+        }
+        let ch = self.config.antenna_switch.sub_channel.clamp(1, 249);
+        let rt = self.rt.clone();
+        let runtime = self.runtime.clone();
+        cx.spawn(async move |this, cx| {
+            let res = rt
+                .spawn(async move { runtime.send_subchannel_bytes(ch, bytes).await })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                if let Ok(Err(e)) = res {
+                    s.set_toast(e, true, cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn set_proxy_subchannel(&mut self, ch: u8, cx: &mut Context<Self>) {
+        self.config.tcp_map.sub_channel = ch.clamp(1, 249);
+        self.subch_proxy.sub_channel = self.config.tcp_map.sub_channel;
+        let _ = nrl_core::config::save(&self.handle, &self.config);
+        cx.notify();
+    }
+
+    pub fn toggle_subch_proxy(&mut self, cx: &mut Context<Self>) {
+        let rt = self.rt.clone();
+        let runtime = self.runtime.clone();
+        if self.subch_proxy.running {
+            cx.spawn(async move |this, cx| {
+                let res = rt
+                    .spawn(async move { runtime.stop_subch_proxy().await })
+                    .await;
+                let _ = this.update(cx, |s, cx| {
+                    if let Ok(snap) = res {
+                        s.subch_proxy = snap;
+                    }
+                    let msg = if s.zh() { "本地 TCP 映射已停止" } else { "Local TCP proxy stopped" };
+                    s.set_toast(msg.to_string(), false, cx);
+                    cx.notify();
+                });
+            })
+            .detach();
+            return;
+        }
+        let cfg = self.config.tcp_map.clone();
+        cx.spawn(async move |this, cx| {
+            let res = rt
+                .spawn(async move {
+                    runtime
+                        .start_subch_proxy(cfg.bind_addr, cfg.local_port, cfg.sub_channel)
+                        .await
+                })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                match res {
+                    Ok(Ok(snap)) => {
+                        let msg = if s.zh() {
+                            format!("TCP 映射已启动：{}:{} ⇄ ch={}", snap.bind_addr, snap.local_port, snap.sub_channel)
+                        } else {
+                            format!("TCP proxy started: {}:{} ⇄ ch={}", snap.bind_addr, snap.local_port, snap.sub_channel)
+                        };
+                        s.subch_proxy = snap;
+                        s.set_toast(msg, false, cx);
+                    }
+                    Ok(Err(e)) => {
+                        s.subch_proxy.last_error = e.clone();
+                        s.set_toast(e, true, cx);
+                    }
+                    Err(e) => s.set_toast(e.to_string(), true, cx),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn apply_digital_mode_state(
+        &mut self,
+        enabled: bool,
+        in_dev: String,
+        out_dev: String,
+        tx_gain: f32,
+        rx_gain: f32,
+        cx: &mut Context<Self>,
+    ) {
+        let tx_g = tx_gain.clamp(0.1, 3.0);
+        let rx_g = rx_gain.clamp(0.1, 3.0);
+        self.config.digital_mode = enabled;
+        self.config.digital_input_device = in_dev.clone();
+        self.config.digital_output_device = out_dev.clone();
+        self.config.digital_tx_gain = tx_g;
+        self.config.digital_rx_gain = rx_g;
+        cx.notify();
+
+        let rt = self.rt.clone();
+        let runtime = self.runtime.clone();
+        cx.spawn(async move |this, cx| {
+            let res = rt
+                .spawn(async move {
+                    runtime
+                        .apply_digital_mode(enabled, in_dev, out_dev, tx_g, rx_g)
+                        .await
+                })
+                .await;
+            let _ = this.update(cx, |s, cx| {
+                match res {
+                    Ok(Ok(snap)) => {
+                        s.nrl_snapshot = snap;
+                        let msg = if enabled {
+                            s.tr(
+                                "已开启数字模式直通 (禁用 AEC/降噪/AGC · Opus Audio 40k)",
+                                "Digital bypass enabled (AEC/NR/AGC off · Opus Audio 40k)",
+                            )
+                        } else {
+                            s.tr(
+                                "已关闭数字模式直通，恢复常规语音设备",
+                                "Digital bypass disabled — voice devices restored",
+                            )
+                        };
+                        s.set_toast(msg.to_string(), false, cx);
+                    }
+                    Ok(Err(e)) => s.set_toast(e, true, cx),
+                    Err(e) => s.set_toast(e.to_string(), true, cx),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn create_linux_virtual_audio(&mut self, cx: &mut Context<Self>) {
+        match nrl_core::audio::create_linux_virtual_audio_pair() {
+            Ok(msg) => {
+                self.refresh_audio_devices(cx);
+                self.set_toast(msg, false, cx);
+            }
+            Err(err) => {
+                self.set_toast(err, true, cx);
+            }
+        }
     }
 
     pub fn poll_serial_snapshot(&mut self, cx: &mut Context<Self>) {
@@ -4356,10 +5024,13 @@ impl AppState {
         if let Some(p) = port_override {
             let trimmed = p.trim();
             if !trimmed.is_empty() {
-                self.serial.draft.port_name = trimmed.to_string();
+                if self.serial.draft.mode == "virtual" && cfg!(unix) {
+                    self.serial.draft.virtual_symlink = trimmed.to_string();
+                } else {
+                    self.serial.draft.port_name = trimmed.to_string();
+                }
             }
         }
-        self.serial.draft.mode = "physical".into();
         let mut next = self.config.clone();
         next.serial_tunnel = self.serial.draft.clone();
         if let Err(err) = nrl_core::config::save(&self.handle, &next) {
@@ -4388,12 +5059,30 @@ impl AppState {
     pub fn start_serial_tunnel(&mut self, port_override: String, cx: &mut Context<Self>) {
         let trimmed = port_override.trim();
         if !trimmed.is_empty() {
-            self.serial.draft.port_name = trimmed.to_string();
+            if self.serial.draft.mode == "virtual" && cfg!(unix) {
+                self.serial.draft.virtual_symlink = trimmed.to_string();
+            } else if self.serial.draft.mode != "tcp" {
+                self.serial.draft.port_name = trimmed.to_string();
+            }
         }
-        self.serial.draft.mode = "physical".into();
-        if self.serial.draft.port_name.trim().is_empty() {
+        if self.serial.draft.mode == "physical" && self.serial.draft.port_name.trim().is_empty() {
             self.set_toast(
                 self.tr("请先选择或输入串口名称", "Select or enter a serial port").to_string(),
+                true,
+                cx,
+            );
+            return;
+        }
+        if self.serial.draft.mode == "virtual"
+            && cfg!(target_os = "windows")
+            && self.serial.draft.port_name.trim().is_empty()
+        {
+            self.set_toast(
+                self.tr(
+                    "请先选择 com0com 端口或输入虚拟 COM 名称",
+                    "Select a com0com port or enter a virtual COM name",
+                )
+                .to_string(),
                 true,
                 cx,
             );
@@ -5389,7 +6078,7 @@ impl AppState {
 
         let rt = self.rt.clone();
         let info_task = info.clone();
-        let mut handle = rt.spawn(async move {
+        let handle = rt.spawn(async move {
             nrl_core::updater::download_and_verify(&info_task, move |done, tot| {
                 dl_flag.store(done, std::sync::atomic::Ordering::Relaxed);
                 if let Some(t) = tot {

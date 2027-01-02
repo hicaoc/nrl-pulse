@@ -1074,25 +1074,36 @@ chmod +x ~/nrl-pulse/nrl-pulse
       <div class="ch-header">
         <span class="ch-num serial">09</span>
         <div>
-          <h2>COM 串口透传模式指南</h2>
-          <div class="ch-sub">Physical Serial Port ↔ NRL2 Type 12 Bidirectional Data Tunnel</div>
+          <h2>COM 串口网关、rigctld 与 WSJT-X 数字模式指南</h2>
+          <div class="ch-sub">3-Platform Serial Gateway (PTY / com0com / TCP·RFC2217), Hamlib rigctld &amp; Digital Audio Bypass</div>
         </div>
       </div>
-      <p><strong>COM 串口透传</strong> 已独立为左侧导航工作台，将本地物理串口（USB 转 TTL / RS-232 / 节点控制板）与 NRL 链路（<strong>Type 12 数据帧</strong>）进行双向实时透传。</p>
+      <p><strong>COM 串口透传</strong> 已升级为三平台全能网关，支持通用串口软件、自研上位机以及 <strong>WSJT-X / JTDX / JS8Call / FLDigi / N1MM+ / Omni-Rig / HRD</strong> 等专业业余无线电软件通过 NRL2 <strong>Type 12</strong> 通道双向访问远端电台与设备。</p>
+      <h3>三种串口透传接入模式</h3>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>参数</th><th>可选值 / 说明</th></tr></thead>
+          <thead><tr><th>模式</th><th>平台支持</th><th>说明与第三方接入方式</th></tr></thead>
           <tbody>
-            <tr><td><strong>串口端口</strong></td><td>自动枚举系统 COM / <code>/dev/tty*</code> 端口，也支持手动输入路径</td></tr>
-            <tr><td><strong>波特率 (Baud)</strong></td><td><code>1200 / 2400 / 4800 / 9600 / 19200 / 38400 / 57600 / 115200</code></td></tr>
-            <tr><td><strong>数据位 / 校验 / 停止位</strong></td><td>5 / 6 / 7 / 8 数据位 · 无 / 奇 / 偶校验 · 1 / 2 停止位 · 可选流控</td></tr>
-            <tr><td><strong>监控与调试</strong></td><td>实时显示运行状态、RX/TX 字节计数器、HEX 与 ASCII 双格式帧监视、手动发送自定义数据帧</td></tr>
+            <tr><td><strong>物理串口 (Physical)</strong></td><td>Windows / macOS / Linux</td><td>直接打开本机 USB 转 TTL / RS-232 实体串口，与 NRL Type 12 双向透传</td></tr>
+            <tr><td><strong>虚拟串口 (Virtual)</strong></td><td>macOS / Linux 原生免驱 PTY<br>Windows 支持 <code>com0com</code></td><td><strong>macOS / Linux</strong> 自动创建 POSIX PTY 伪终端并软链至 <code>/tmp/nrl-com0</code>，零驱动兼容所有串口软件；<strong>Windows</strong> 自动读取注册表识别 <code>com0com</code> 虚拟串口对（如本程序占用 <code>COM10</code> ⇄ 第三方连 <code>COM11</code>），完整支持波特率与 DTR/RTS</td></tr>
+            <tr><td><strong>TCP / RFC 2217 服务</strong></td><td>全平台免驱</td><td>监听 <code>127.0.0.1:6012</code>（可选 <code>0.0.0.0</code> 局域网）；开启 <strong>RFC 2217</strong> 后支持同步控制命令并可将 <strong>RTS/DTR 电平变化</strong>联动为 NRL 语音 PTT</td></tr>
           </tbody>
         </table>
       </div>
+      <h3>Hamlib rigctld 零驱动直连（推荐给 WSJT-X / JTDX）</h3>
+      <ol>
+        <li>在 COM 页面启动 <strong>「Hamlib rigctld 服务」</strong>（默认 <code>127.0.0.1:4532</code>），可勾选 <strong>「联动 NRL 语音 PTT」</strong>。</li>
+        <li>在 <strong>WSJT-X / JTDX</strong> 设置中：<code>Rig</code> 选择 <strong>Hamlib NET rigctl</strong>，<code>Network Server</code> 填 <code>127.0.0.1:4532</code>，<code>PTT Method</code> 选择 <strong>CAT</strong>。</li>
+        <li>点击 <code>Test CAT</code> 即可绿灯连通：频率/模式指令自动编码为 <strong>Icom CI-V / Yaesu CAT</strong> 经 NRL Type 12 发往远端电台，并实时与本机 RIG 面板双向同步；触发 <code>PTT</code> 时同时拉起远端电台与本机 NRL 音频发射。</li>
+      </ol>
+      <h3>数字模式直通（WSJT-X / FT8 双向音频）</h3>
+      <ul>
+        <li><strong>虚拟声卡准备</strong>：Windows 安装免费 <strong>VB-Cable</strong>；macOS 安装开源 <strong>BlackHole 2ch</strong>；Linux 可直接点击界面内 <strong>「创建虚拟声卡」</strong> 按钮自动生成 <code>NRL_To_WSJTX</code> / <code>WSJTX_To_NRL</code>。</li>
+        <li><strong>一键直通保护</strong>：开启 <strong>「数字模式直通」</strong> 后，程序自动① 关闭 <strong>WASAPI/VoiceProcessingIO AEC、RNNoise 降噪与 AGC</strong>（避免误滤 FT8 窄带音调）；② 将 NRL Opus 编码自动切换为 <strong><code>Audio</code> 40 kbps</strong> 高保真模式；③ 切换至数字模式专用虚拟声卡并支持独立 <strong>TX/RX 增益微调</strong>。</li>
+      </ul>
       <div class="callout tip">
         <div class="callout-title">💡 使用前提</div>
-        请先在 NRL 模式连接到目标服务器与群组，再在 COM 页面点击「启动透传」。若提示“端口被占用”，请确认串口调试助手、RIG 控制或其他软件未占用同一串口。
+        请先在 NRL 模式连接到目标服务器与群组，再启动串口网关或 <code>rigctld</code>。若使用物理串口，请确认未同时被其他串口调试软件占用。
       </div>
     </section>
 
