@@ -1,45 +1,37 @@
 #!/usr/bin/env bash
-# 用法: ./scripts/bump-version.sh [major|minor|patch]
-# 默认 patch
+# Usage: ./scripts/bump-version.sh [major|minor|patch]
 set -euo pipefail
 
 TYPE=${1:-patch}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
+cd "$ROOT"
 
-# 读取当前版本（从 package.json 为准）
-CURRENT=$(node -p "require('./package.json').version" 2>/dev/null || \
-          python3 -c "import json; print(json.load(open('package.json'))['version'])")
-
+CURRENT=$(grep -m1 '^version' rust-desktop/nrl-gpui/Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')
 IFS='.' read -r MAJOR MINOR PATCH <<< "$CURRENT"
 
 case "$TYPE" in
   major) MAJOR=$((MAJOR+1)); MINOR=0; PATCH=0 ;;
   minor) MINOR=$((MINOR+1)); PATCH=0 ;;
   patch) PATCH=$((PATCH+1)) ;;
-  *)
-    echo "用法: $0 [major|minor|patch]"
-    exit 1
-    ;;
+  *) echo "Usage: $0 [major|minor|patch]"; exit 1 ;;
 esac
 
 NEW="$MAJOR.$MINOR.$PATCH"
-echo "版本: $CURRENT → $NEW"
+echo "Version: $CURRENT -> $NEW"
 
-cd "$ROOT"
+sed -i.bak -E "0,/^version = \"$CURRENT\"/s//version = \"$NEW\"/" rust-desktop/nrl-core/Cargo.toml
+sed -i.bak -E "0,/^version = \"$CURRENT\"/s//version = \"$NEW\"/" rust-desktop/nrl-gpui/Cargo.toml
+rm -f rust-desktop/nrl-core/Cargo.toml.bak rust-desktop/nrl-gpui/Cargo.toml.bak
 
-# 更新 package.json
-sed -i "s/\"version\": \"$CURRENT\"/\"version\": \"$NEW\"/" package.json
+if [ -f packaging/store/mas-bundle-version.txt ]; then
+  CUR_BUILD=$(tr -d '[:space:]' < packaging/store/mas-bundle-version.txt)
+  NEXT_BUILD=$((CUR_BUILD + 1))
+  echo "$NEXT_BUILD" > packaging/store/mas-bundle-version.txt
+  echo "MAS bundleVersion: $CUR_BUILD -> $NEXT_BUILD"
+fi
 
-# 更新 src-tauri/Cargo.toml（只改 [package] 段的 version）
-sed -i "0,/^version = \"$CURRENT\"/{s/^version = \"$CURRENT\"/version = \"$NEW\"/}" src-tauri/Cargo.toml
-
-# 更新 src-tauri/tauri.conf.json
-sed -i "s/\"version\": \"$CURRENT\"/\"version\": \"$NEW\"/" src-tauri/tauri.conf.json
-
-echo "已更新三处版本号为 $NEW"
-echo ""
-echo "下一步:"
-echo "  git add package.json src-tauri/Cargo.toml src-tauri/tauri.conf.json"
-echo "  git commit -m \"chore: bump version to $NEW\""
-echo "  git tag v$NEW"
-echo "  git push && git push --tags"
+echo "Updated Cargo.toml versions to $NEW."
+echo "Next:"
+echo "  git add rust-desktop/nrl-core/Cargo.toml rust-desktop/nrl-gpui/Cargo.toml packaging/store/mas-bundle-version.txt"
+echo "  git commit -m \"release: v$NEW\""
+echo "  git push origin main"

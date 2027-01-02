@@ -848,6 +848,23 @@ impl Default for RigUiState {
     }
 }
 
+#[derive(Clone, Debug, Default)]
+pub enum UpdateStatus {
+    #[default]
+    Idle,
+    Checking,
+    UpToDate,
+    Available(nrl_core::updater::UpdateInfo),
+    Downloading {
+        info: nrl_core::updater::UpdateInfo,
+        downloaded: u64,
+        total: Option<u64>,
+    },
+    Applying,
+    ReadyToOpen(String),
+    Error(String),
+}
+
 pub struct AppState {
     pub rt: tokio::runtime::Handle,
     pub handle: CoreHandle,
@@ -864,6 +881,7 @@ pub struct AppState {
     pub show_settings_modal: bool,
     pub show_theme_modal: bool,
     pub show_about_modal: bool,
+    pub update_status: UpdateStatus,
     pub floating_ptt_open: bool,
     pub mode_themes: ModeThemes,
 
@@ -1049,6 +1067,7 @@ impl AppState {
             show_settings_modal: false,
             show_theme_modal: false,
             show_about_modal: false,
+            update_status: UpdateStatus::Idle,
             floating_ptt_open: false,
             mode_themes: ui_prefs.mode_themes,
             config,
@@ -5275,6 +5294,198 @@ impl AppState {
                 self.set_toast(msg, true, cx);
             }
         }
+    }
+
+    pub fn check_for_updates(&mut self, silent: bool, cx: &mut Context<Self>) {
+        if !nrl_core::updater::is_auto_update_enabled() {
+            if !silent {
+                let msg = if self.zh() {
+                    "当前版本由应用商店自动管理更新"
+                } else {
+                    "Updates are managed by the app store"
+                };
+                self.set_toast(msg.to_string(), false, cx);
+            }
+            return;
+        }
+        if matches!(
+            self.update_status,
+            UpdateStatus::Checking | UpdateStatus::Downloading { .. } | UpdateStatus::Applying
+        ) {
+            return;
+        }
+        self.update_status = UpdateStatus::Checking;
+        cx.notify();
+
+        let rt = self.rt.clone();
+        let cur = env!("CARGO_PKG_VERSION");
+        cx.spawn(async move |this, cx| {
+            let res = rt
+                .spawn(async move { nrl_core::updater::check_for_update(cur).await })
+                .await
+                .unwrap_or_else(|e| Err(format!("Update check task failed: {e}")));
+            let _ = this.update(cx, |s, cx| {
+                match res {
+                    Ok(Some(info)) => {
+                        let ver = info.latest_version.clone();
+                        s.update_status = UpdateStatus::Available(info);
+                        let msg = if s.zh() {
+                            format!("发现新版本 v{ver}，可点击右下角或关于弹窗一键更新")
+                        } else {
+                            format!("Update v{ver} available — open About to install")
+                        };
+                        s.set_toast(msg, false, cx);
+                    }
+                    Ok(None) => {
+                        s.update_status = UpdateStatus::UpToDate;
+                        if !silent {
+                            let msg = if s.zh() {
+                                format!("当前已是最新版本 v{cur}")
+                            } else {
+                                format!("You are up to date (v{cur})")
+                            };
+                            s.set_toast(msg, false, cx);
+                        }
+                    }
+                    Err(e) => {
+                        if silent {
+                            s.update_status = UpdateStatus::Idle;
+                        } else {
+                            s.update_status = UpdateStatus::Error(e.clone());
+                            let msg = if s.zh() {
+                                format!("检查更新失败：{e}")
+                            } else {
+                                format!("Update check failed: {e}")
+                            };
+                            s.set_toast(msg, true, cx);
+                        }
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn install_available_update(&mut self, cx: &mut Context<Self>) {
+        if !nrl_core::updater::is_auto_update_enabled() {
+            return;
+        }
+        let info = match &self.update_status {
+            UpdateStatus::Available(info) => info.clone(),
+            _ => return,
+        };
+        let dl_bytes = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let total_bytes = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let dl_flag = dl_bytes.clone();
+        let tot_flag = total_bytes.clone();
+
+        self.update_status = UpdateStatus::Downloading {
+            info: info.clone(),
+            downloaded: 0,
+            total: None,
+        };
+        cx.notify();
+
+        let rt = self.rt.clone();
+        let info_task = info.clone();
+        let mut handle = rt.spawn(async move {
+            nrl_core::updater::download_and_verify(&info_task, move |done, tot| {
+                dl_flag.store(done, std::sync::atomic::Ordering::Relaxed);
+                if let Some(t) = tot {
+                    tot_flag.store(t, std::sync::atomic::Ordering::Relaxed);
+                }
+            })
+            .await
+        });
+
+        cx.spawn(async move |this, cx| {
+            let dl_res = loop {
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(120))
+                    .await;
+                let done = dl_bytes.load(std::sync::atomic::Ordering::Relaxed);
+                let tot_raw = total_bytes.load(std::sync::atomic::Ordering::Relaxed);
+                let tot = if tot_raw > 0 { Some(tot_raw) } else { None };
+                if handle.is_finished() {
+                    break handle
+                        .await
+                        .unwrap_or_else(|e| Err(format!("Download task failed: {e}")));
+                }
+                let _ = this.update(cx, |s, cx| {
+                    s.update_status = UpdateStatus::Downloading {
+                        info: info.clone(),
+                        downloaded: done,
+                        total: tot,
+                    };
+                    cx.notify();
+                });
+            };
+
+            match dl_res {
+                Ok(path) => {
+                    let _ = this.update(cx, |s, cx| {
+                        s.update_status = UpdateStatus::Applying;
+                        cx.notify();
+                    });
+                    match nrl_core::updater::apply_downloaded_update(&path) {
+                        Ok(nrl_core::updater::UpdateApplyResult::RestartingNow) => {
+                            let _ = this.update(cx, |s, cx| {
+                                let msg = if s.zh() {
+                                    "校验通过，正在安装更新并重启…"
+                                } else {
+                                    "Verified — installing update and restarting…"
+                                };
+                                s.set_toast(msg.to_string(), false, cx);
+                                cx.notify();
+                            });
+                            cx.background_executor()
+                                .timer(std::time::Duration::from_millis(250))
+                                .await;
+                            let _ = cx.update(|cx| cx.quit());
+                        }
+                        Ok(nrl_core::updater::UpdateApplyResult::OpenedInstaller(final_path)) => {
+                            let pstr = final_path.to_string_lossy().to_string();
+                            let _ = this.update(cx, |s, cx| {
+                                s.update_status = UpdateStatus::ReadyToOpen(pstr.clone());
+                                let msg = if s.zh() {
+                                    format!("更新包已打开：{pstr}")
+                                } else {
+                                    format!("Update package opened: {pstr}")
+                                };
+                                s.set_toast(msg, false, cx);
+                                cx.notify();
+                            });
+                        }
+                        Err(err) => {
+                            let _ = this.update(cx, |s, cx| {
+                                s.update_status = UpdateStatus::Error(err.clone());
+                                let msg = if s.zh() {
+                                    format!("安装更新失败：{err}")
+                                } else {
+                                    format!("Failed to apply update: {err}")
+                                };
+                                s.set_toast(msg, true, cx);
+                                cx.notify();
+                            });
+                        }
+                    }
+                }
+                Err(err) => {
+                    let _ = this.update(cx, |s, cx| {
+                        s.update_status = UpdateStatus::Error(err.clone());
+                        let msg = if s.zh() {
+                            format!("下载更新失败：{err}")
+                        } else {
+                            format!("Download failed: {err}")
+                        };
+                        s.set_toast(msg, true, cx);
+                        cx.notify();
+                    });
+                }
+            }
+        })
+        .detach();
     }
 
     pub fn fmo_hamptt_login_and_install(

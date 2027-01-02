@@ -2627,6 +2627,249 @@ pub fn render_about_modal(
                                 }),
                         ),
                 )
+                // Software Update
+                .child({
+                    let auto_upd = nrl_core::updater::is_auto_update_enabled();
+                    let status = &state.update_status;
+                    let (status_text, status_color, progress_ratio) = if !auto_upd {
+                        (
+                            if zh {
+                                "商店版本 · 由应用商店自动管理更新".to_string()
+                            } else {
+                                "Store build · updates managed by app store".to_string()
+                            },
+                            p.text_muted,
+                            None,
+                        )
+                    } else {
+                        match status {
+                            crate::state::UpdateStatus::Idle => (
+                                if zh {
+                                    format!("当前版本 v{version} · 启动时自动检查更新")
+                                } else {
+                                    format!("Current v{version} · auto-checks on launch")
+                                },
+                                p.text_muted,
+                                None,
+                            ),
+                            crate::state::UpdateStatus::Checking => (
+                                if zh {
+                                    "正在检查更新…".to_string()
+                                } else {
+                                    "Checking for updates…".to_string()
+                                },
+                                p.fmo,
+                                None,
+                            ),
+                            crate::state::UpdateStatus::UpToDate => (
+                                if zh {
+                                    format!("当前已是最新版本 v{version}")
+                                } else {
+                                    format!("Up to date (v{version})")
+                                },
+                                p.ok,
+                                None,
+                            ),
+                            crate::state::UpdateStatus::Available(info) => (
+                                if zh {
+                                    format!("发现新版本 v{}（当前 v{}）", info.latest_version, version)
+                                } else {
+                                    format!("New version v{} available (current v{})", info.latest_version, version)
+                                },
+                                p.ok,
+                                None,
+                            ),
+                            crate::state::UpdateStatus::Downloading {
+                                downloaded, total, ..
+                            } => {
+                                let dl_mb = (*downloaded as f64) / (1024.0 * 1024.0);
+                                match total {
+                                    Some(t) if *t > 0 => {
+                                        let ratio = (*downloaded as f32 / *t as f32).clamp(0.0, 1.0);
+                                        let tot_mb = (*t as f64) / (1024.0 * 1024.0);
+                                        let pct = (ratio * 100.0).round() as u32;
+                                        (
+                                            if zh {
+                                                format!("正在下载 {pct}% ({dl_mb:.1} / {tot_mb:.1} MB)")
+                                            } else {
+                                                format!("Downloading {pct}% ({dl_mb:.1} / {tot_mb:.1} MB)")
+                                            },
+                                            p.fmo,
+                                            Some(ratio),
+                                        )
+                                    }
+                                    _ => (
+                                        if zh {
+                                            format!("正在下载 ({dl_mb:.1} MB)…")
+                                        } else {
+                                            format!("Downloading ({dl_mb:.1} MB)…")
+                                        },
+                                        p.fmo,
+                                        None,
+                                    ),
+                                }
+                            }
+                            crate::state::UpdateStatus::Applying => (
+                                if zh {
+                                    "校验 SHA-256 并安装更新中…".to_string()
+                                } else {
+                                    "Verifying SHA-256 and applying update…".to_string()
+                                },
+                                p.warn,
+                                Some(1.0),
+                            ),
+                            crate::state::UpdateStatus::ReadyToOpen(_) => (
+                                if zh {
+                                    "更新包已下载并打开，请按提示完成安装".to_string()
+                                } else {
+                                    "Update package opened — follow prompts to finish".to_string()
+                                },
+                                p.ok,
+                                Some(1.0),
+                            ),
+                            crate::state::UpdateStatus::Error(err) => (
+                                if zh {
+                                    format!("更新异常：{err}")
+                                } else {
+                                    format!("Update error: {err}")
+                                },
+                                p.tx,
+                                None,
+                            ),
+                        }
+                    };
+                    let show_check = auto_upd
+                        && matches!(
+                            status,
+                            crate::state::UpdateStatus::Idle
+                                | crate::state::UpdateStatus::UpToDate
+                                | crate::state::UpdateStatus::Error(_)
+                                | crate::state::UpdateStatus::ReadyToOpen(_)
+                        );
+                    let show_install = auto_upd
+                        && matches!(status, crate::state::UpdateStatus::Available(_));
+
+                    div()
+                        .p(px(12.0))
+                        .rounded(px(12.0))
+                        .bg(p.elevated)
+                        .border_1()
+                        .border_color(if show_install { p.ok } else { p.border_soft })
+                        .flex()
+                        .flex_col()
+                        .gap(px(7.0))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .justify_between()
+                                .gap(px(8.0))
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(p.text)
+                                        .child(if zh { "软件更新" } else { "Software Update" }),
+                                )
+                                .child(
+                                    div()
+                                        .id("about-releases-link")
+                                        .text_size(px(10.5))
+                                        .text_color(p.fmo)
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.open_external_url(
+                                                nrl_core::updater::RELEASES_PAGE_URL,
+                                                cx,
+                                            );
+                                        }))
+                                        .child("Releases ↗"),
+                                ),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.0))
+                                .text_color(status_color)
+                                .child(status_text),
+                        )
+                        .when_some(progress_ratio, |el, ratio| {
+                            el.child(
+                                div()
+                                    .w_full()
+                                    .h(px(6.0))
+                                    .rounded_full()
+                                    .bg(p.card)
+                                    .overflow_hidden()
+                                    .child(
+                                        div()
+                                            .h_full()
+                                            .w(gpui_kit::relative(ratio))
+                                            .rounded_full()
+                                            .bg(p.fmo),
+                                    ),
+                            )
+                        })
+                        .when(show_check || show_install, |el| {
+                            el.child(
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap(px(8.0))
+                                    .when(show_check, |r| {
+                                        r.child(
+                                            div()
+                                                .id("about-check-update")
+                                                .px(px(10.0))
+                                                .py(px(4.0))
+                                                .rounded(px(7.0))
+                                                .cursor_pointer()
+                                                .bg(p.card)
+                                                .border_1()
+                                                .border_color(p.border)
+                                                .text_size(px(11.0))
+                                                .font_weight(FontWeight::BOLD)
+                                                .text_color(p.text)
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.check_for_updates(false, cx);
+                                                }))
+                                                .child(if zh {
+                                                    "检查更新"
+                                                } else {
+                                                    "Check for Updates"
+                                                }),
+                                        )
+                                    })
+                                    .when(show_install, |r| {
+                                        r.child(
+                                            div()
+                                                .id("about-install-update")
+                                                .px(px(12.0))
+                                                .py(px(4.0))
+                                                .rounded(px(7.0))
+                                                .cursor_pointer()
+                                                .bg(p.ok)
+                                                .text_size(px(11.0))
+                                                .font_weight(FontWeight::BOLD)
+                                                .text_color(rgb(if p.is_light {
+                                                    0xffffff
+                                                } else {
+                                                    0x061019
+                                                }))
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.install_available_update(cx);
+                                                }))
+                                                .child(if zh {
+                                                    "立即下载更新"
+                                                } else {
+                                                    "Download & Update"
+                                                }),
+                                        )
+                                    }),
+                            )
+                        })
+                })
                 // Footer
                 .child(
                     div()

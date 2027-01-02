@@ -231,6 +231,17 @@ impl NrlPulseApp {
         })
         .detach();
 
+        let state_upd = state.clone();
+        cx.spawn(async move |_, cx| {
+            cx.background_executor()
+                .timer(Duration::from_secs(4))
+                .await;
+            let _ = state_upd.update(cx, |s, cx| {
+                s.check_for_updates(true, cx);
+            });
+        })
+        .detach();
+
         let state_tick = state.clone();
         cx.spawn(async move |_, cx| {
             loop {
@@ -634,6 +645,43 @@ impl Render for NrlPulseApp {
                                     }),
                             )
                         })
+                        .when_some(
+                            match &state.update_status {
+                                crate::state::UpdateStatus::Available(info) => {
+                                    Some(info.latest_version.clone())
+                                }
+                                _ => None,
+                            },
+                            |el, next_ver| {
+                                el.child(
+                                    div()
+                                        .id("voice-bar-update")
+                                        .px(px(7.0))
+                                        .py(px(1.5))
+                                        .rounded(px(5.0))
+                                        .cursor_pointer()
+                                        .bg(p.ok_soft)
+                                        .border_1()
+                                        .border_color(p.ok)
+                                        .text_size(px(10.0))
+                                        .font_weight(FontWeight::BOLD)
+                                        .text_color(p.ok)
+                                        .whitespace_nowrap()
+                                        .on_click(scx.listener(|this, _, _, cx| {
+                                            this.show_about_modal = true;
+                                            this.show_login_modal = false;
+                                            this.show_settings_modal = false;
+                                            this.show_theme_modal = false;
+                                            cx.notify();
+                                        }))
+                                        .child(if zh {
+                                            format!("⬆ 新版本 v{next_ver}")
+                                        } else {
+                                            format!("⬆ v{next_ver}")
+                                        }),
+                                )
+                            },
+                        )
                         .child(
                             div()
                                 .id("voice-bar-about")

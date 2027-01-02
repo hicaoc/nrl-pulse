@@ -18,6 +18,7 @@ pub mod recordings;
 pub mod runtime;
 pub mod serial_tunnel;
 pub mod udp;
+pub mod updater;
 
 pub use events::{CoreEvent, CoreHandle};
 pub use runtime::RuntimeState;

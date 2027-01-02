@@ -453,28 +453,29 @@
           <div class="ch-sub">Overview &amp; Dual-Engine Architecture (GPUI Native vs Tauri)</div>
         </div>
       </div>
-      <p><strong>NRL 互联（英文：NRL Pulse）</strong> 是面向业余无线电爱好者与应急通信调度场景的多协议桌面客户端。自 <strong>v0.3.0</strong> 起，项目推出基于 <strong>纯 Rust + GPUI Kit</strong> 打造的全新原生桌面客户端（位于 <code>rust-desktop/</code>），同时保留既有 Tauri 桌面/应用商店分支（位于 <code>src-tauri/</code>），共享核心协议与音频处理能力。</p>
+      <p><strong>NRL 互联（英文：NRL Pulse）</strong> 是面向业余无线电爱好者与应急通信调度场景的纯 Rust 多协议桌面客户端。自 <strong>v0.3.0</strong> 起，项目全面切换为 <strong>纯 Rust + GPUI Kit</strong> 原生架构（位于 <code>rust-desktop/</code>），移除旧版 Tauri/WebView 依赖，并内置原生自动更新器（SHA-256 校验，商店渠道交由系统商店托管）。</p>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>维度</th><th>纯 Rust + GPUI 原生版（推荐 · v0.3.0 新增）</th><th>Tauri WebView 版（保留商店/自动更新线）</th></tr></thead>
+          <thead><tr><th>特性维度</th><th>纯 Rust + GPUI 原生版（唯一主线 · v0.3.0）</th></tr></thead>
           <tbody>
-            <tr><td><strong>UI 渲染</strong></td><td>GPU 原生渲染（D3D11 / Metal / Vulkan），零 WebView 开销</td><td>系统 WebView + Vue 3 / TypeScript</td></tr>
-            <tr><td><strong>刷新率同步</strong></td><td>频谱与 3D 瀑布图直接锁定显示器 VSync 硬件刷新率</td><td>浏览器 requestAnimationFrame 调度</td></tr>
-            <tr><td><strong>集成模式</strong></td><td>NRL2 + FMO + DMR + RIG + WALL + COM 全独立工作台</td><td>NRL2 / FMO / DMR / RIG 与独立监控窗口</td></tr>
-            <tr><td><strong>内存与启动</strong></td><td>极速冷启动，低内存占用，多窗口独立原生窗体</td><td>提供 NSIS 自动更新及微软商店/Mac App Store 包</td></tr>
-            <tr><td><strong>窗口标题</strong></td><td>中文显示 <code>NRL互联 v0.3.0 · © BH4RPN</code>，英文显示 <code>NRL Pulse v0.3.0 · © BH4RPN</code></td><td><code>NRL Pulse</code>（MAS 版为 <code>NRL互联</code>）</td></tr>
+            <tr><td><strong>UI 渲染</strong></td><td>GPU 原生渲染（D3D11 / Metal / Vulkan），零 WebView 开销，极速冷启动与低内存占用</td></tr>
+            <tr><td><strong>刷新率同步</strong></td><td>频谱与彩色渐变 3D 瀑布图直接锁定显示器 VSync 硬件刷新率</td></tr>
+            <tr><td><strong>集成模式</strong></td><td>NRL2 + FMO + DMR + RIG + WALL + COM 全独立原生工作台</td></tr>
+            <tr><td><strong>自动更新</strong></td><td>启动静默检测 GitHub <code>latest.json</code>，右下角徽章提醒，关于弹窗一键下载 + SHA-256 校验 + 替换重启（MSIX / MAS 商店版自动禁用）</td></tr>
+            <tr><td><strong>窗口标题</strong></td><td>中文显示 <code>NRL互联 v0.3.0 · © BH4RPN</code>，英文显示 <code>NRL Pulse v0.3.0 · © BH4RPN</code></td></tr>
           </tbody>
         </table>
       </div>
       <h3>全平台支持矩阵</h3>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>操作系统</th><th>GPUI 原生版安装包</th><th>Tauri 版安装包</th><th>系统回声消除 (AEC)</th></tr></thead>
+          <thead><tr><th>操作系统</th><th>下载文件</th><th>更新方式</th><th>系统回声消除 (AEC)</th></tr></thead>
           <tbody>
-            <tr><td><strong>Windows x64</strong></td><td><code>nrl-pulse-gpui-windows-x86_64.exe</code> / <code>.zip</code></td><td><code>nrl-pulse-windows-setup.exe</code> / <code>.exe</code> / <code>.msix</code></td><td>Windows WASAPI AEC</td></tr>
-            <tr><td><strong>macOS Apple Silicon</strong></td><td><code>nrl-pulse-gpui-macos-arm64.dmg</code></td><td><code>nrl-pulse-mac-arm.dmg</code></td><td>macOS VoiceProcessingIO</td></tr>
-            <tr><td><strong>macOS Intel x64</strong></td><td><code>nrl-pulse-gpui-macos-x86_64.dmg</code></td><td><code>nrl-pulse-mac-x64.dmg</code></td><td>macOS VoiceProcessingIO</td></tr>
-            <tr><td><strong>Linux x64</strong></td><td><code>nrl-pulse-gpui-linux-x86_64.tar.gz</code></td><td><code>nrl-pulse-linux</code></td><td>cpal + RNNoise 降噪</td></tr>
+            <tr><td><strong>Windows x64</strong></td><td><code>nrl-pulse-windows-x86_64.exe</code> / <code>.zip</code></td><td>内置自动更新（SHA-256 校验 + 重启）</td><td>Windows WASAPI AEC</td></tr>
+            <tr><td><strong>Windows 商店</strong></td><td><code>nrl-pulse-windows.msix</code></td><td>Microsoft Store 自动更新</td><td>Windows WASAPI AEC</td></tr>
+            <tr><td><strong>macOS Apple Silicon</strong></td><td><code>nrl-pulse-macos-arm64.dmg</code></td><td>内置检查并下载打开 DMG（MAS 由商店托管）</td><td>macOS VoiceProcessingIO</td></tr>
+            <tr><td><strong>macOS Intel x64</strong></td><td><code>nrl-pulse-macos-x86_64.dmg</code></td><td>内置检查并下载打开 DMG（MAS 由商店托管）</td><td>macOS VoiceProcessingIO</td></tr>
+            <tr><td><strong>Linux x64</strong></td><td><code>nrl-pulse-linux-x86_64.tar.gz</code></td><td>内置自动更新（裸二进制原子替换）</td><td>cpal + RNNoise 降噪</td></tr>
           </tbody>
         </table>
       </div>
@@ -495,7 +496,7 @@
       </div>
       <h3>各平台安装步骤</h3>
       <div class="steps">
-        <div class="step-item"><span class="step-badge">W</span><div class="step-body"><strong>Windows 10 / 11 (x86_64)</strong>：GPUI 原生版解压 <code>nrl-pulse-gpui-windows-x86_64.zip</code> 或直接双击 <code>nrl-pulse-gpui-windows-x86_64.exe</code> 即可运行（Release 版已关闭控制台黑框）。若被 SmartScreen 提示“未知发布者”，点击“更多信息 → 仍要运行”。需要自动更新请选用 Tauri 版 <code>nrl-pulse-windows-setup.exe</code>。</div></div>
+        <div class="step-item"><span class="step-badge">W</span><div class="step-body"><strong>Windows 10 / 11 (x86_64)</strong>：解压 <code>nrl-pulse-windows-x86_64.zip</code> 或直接双击 <code>nrl-pulse-windows-x86_64.exe</code> 即可运行（Release 版已关闭控制台黑框），并内置 SHA-256 校验自动更新。若被 SmartScreen 提示“未知发布者”，点击“更多信息 → 仍要运行”。</div></div>
         <div class="step-item"><span class="step-badge">M</span><div class="step-body"><strong>macOS 12+ (ARM64 / Intel)</strong>：打开 <code>.dmg</code> 将 <code>NRL Pulse.app</code> 拖入 <code>Applications</code> 文件夹。GPUI 版采用本地临时签名（ad-hoc），首次启动如提示“已损坏”或“无法验证开发者”，请在终端执行以下命令后重新打开：</div></div>
       </div>
       <div class="code-block">
@@ -503,11 +504,11 @@
         <pre><code>xattr -cr "/Applications/NRL Pulse.app"</code></pre>
       </div>
       <div class="steps">
-        <div class="step-item"><span class="step-badge">L</span><div class="step-body"><strong>Linux (x86_64)</strong>：解压 <code>nrl-pulse-gpui-linux-x86_64.tar.gz</code> 后赋予执行权限并运行。请确保系统已安装 ALSA、Vulkan/X11 或 Wayland 图形运行库以及 <code>libudev</code>（用于串口枚举）。</div></div>
+        <div class="step-item"><span class="step-badge">L</span><div class="step-body"><strong>Linux (x86_64)</strong>：解压 <code>nrl-pulse-linux-x86_64.tar.gz</code> 后赋予执行权限并运行。请确保系统已安装 ALSA、Vulkan/X11 或 Wayland 图形运行库以及 <code>libudev</code>（用于串口枚举）。</div></div>
       </div>
       <div class="code-block">
         <div class="code-bar"><span>Linux 解压与启动 (bash)</span><button class="copy-btn">复制</button></div>
-        <pre><code>tar -xzf nrl-pulse-gpui-linux-x86_64.tar.gz -C ~/nrl-pulse
+        <pre><code>tar -xzf nrl-pulse-linux-x86_64.tar.gz -C ~/nrl-pulse
 chmod +x ~/nrl-pulse/nrl-pulse
 ~/nrl-pulse/nrl-pulse</code></pre>
       </div>

@@ -1,15 +1,15 @@
 <div align="center">
 
-<img src="src-tauri/icons/icon-128.png" width="96" height="96" alt="NRL Pulse Logo">
+<img src="packaging/icons/icon-128.png" width="96" height="96" alt="NRL Pulse Logo">
 
 # NRL 互联（NRL Pulse）
 
-**业余无线电 / 应急通信跨平台多协议原生桌面客户端**
+**纯 Rust + GPUI 原生跨平台业余无线电 / 应急通信桌面客户端**
 
 同时支持 **NRL2** · **FMO-V4** · **DMR (Homebrew / AMBE+2)** · **RIG 电台远程控制** · **WALL 多模监控大屏** · **COM 串口透传**
 
 ![Version](https://img.shields.io/badge/version-v0.3.0-ff9157)
-![Rust](https://img.shields.io/badge/Rust-GPUI%20Native-orange)
+![Rust](https://img.shields.io/badge/Rust-100%25%20GPUI%20Native-orange)
 ![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-5bc0ff)
 ![Protocol](https://img.shields.io/badge/protocol-NRL21%20%7C%20FMO--V4%20%7C%20DMR-2dd4bf)
 
@@ -19,11 +19,11 @@
 
 ---
 
-## ✨ v0.3.0 重大更新：纯 Rust + GPUI 原生桌面端
+## ✨ 100% 纯 Rust + GPUI 原生架构
 
-自 **v0.3.0** 起，项目新增基于 **纯 Rust + GPUI Kit** 构建的原生桌面端（`rust-desktop/`），带来 GPU 加速渲染、更低内存占用与硬件刷新率（VSync）同步的实时频谱 / 彩色渐变 3D 瀑布图，同时继续保留 **Tauri** 安装/商店/自动更新版本（`src-tauri/`）。
+自 **v0.3.0** 起，NRL 互联已全面切换至 **纯 Rust + GPUI Kit** 原生桌面架构（移除旧版 Tauri / WebView / Node 依赖）：GPU 加速渲染、极低内存占用、显示器刷新率（VSync）同步的实时频谱 / 彩色渐变 3D 瀑布图，并内置 **原生自动更新器**（支持 SHA-256 校验、启动静默检测、一键下载替换重启；微软商店 / Mac App Store 渠道自动禁用交由商店托管）。
 
-> **📖 完整图文手册**：打开 [docs/manual.html](docs/manual.html) 即可离线阅读包含 **14 个章节、10 张高清 SVG 架构/界面图解、全文搜索、深浅色切换与一键复制脚本** 的完整操作与功能说明手册。在 GPUI 客户端内也可直接点击左侧导航 **「手册」**、关于弹窗 **「使用手册 ↗」** 或按 **`F1`** 一键打开！
+> **📖 完整图文手册**：打开 [docs/manual.html](docs/manual.html) 即可离线阅读包含 **14 个章节、10 张高清 SVG 架构/界面图解、全文搜索、深浅色切换与一键复制脚本** 的完整操作与功能说明手册。在客户端内点击左侧导航 **「手册」**、关于弹窗 **「使用手册 ↗」** 或按 **`F1`** 即可一键打开！
 
 ---
 
@@ -64,64 +64,52 @@
 - **固定槽位不漂移**：点击 NRL 活跃房间「收听」后卡片**不消失、不位移**；新活跃房间自动寻找空槽位填充
 - **快捷控制**：悬停显示「收听 / 加入」、顶部「全选 / 全部取消」、独立音量 dB 表与频谱、底部「静音大屏」一键消音
 
-### 6. COM 串口透传
-- **独立导航工作台**：物理串口 ↔ NRL2 **Type 12 数据帧** 双向透传
-- **全参数配置**：波特率（1200–115200）、数据位、校验、停止位、流控
-- **调试工具**：实时 RX/TX 字节统计、HEX/ASCII 帧日志监视与手动发帧
-
-### 7. PTT、音频频谱、录音与个性化
-- **混合 PTT + 独立悬浮窗**：轻按（`<400 ms`）锁定发射/再按取消，长按（`≥400 ms`）松开停止；支持自定义热键（默认 `Space`）与可全屏拖动的独立系统级 **PTT 悬浮窗**
+### 6. COM 串口透传、音频、自动更新与主题
+- **COM 串口透传**：物理串口 ↔ NRL2 Type 12 双向数据透传，支持 1200–115200 波特率、RX/TX 计数、HEX/ASCII 帧监视与手动发帧
+- **混合 PTT + 独立悬浮窗**：轻按（`<400 ms`）锁定发射/再按取消，长按（`≥400 ms`）松开停止；可自定义热键（默认 `Space`）与独立可拖动 PTT 悬浮窗
 - **6 种实时频谱与 3D 瀑布图**：柱状 / 镜像 / LED / 曲线 / 2D 瀑布 / **彩色渐变 3D 瀑布图**（时间从前往后、VSync 刷新率同步、自适应高度）；NRL / FMO / DMR / WALL 顶部均配备独立 dB 表与频谱，并可 **「↗弹出」** 各自独立大屏窗口
-- **统一通话记录与录音**：单条卡片整合呼号、时长、大小、QTH/型号/DMR ID、抖动丢包与内联波形条，悬停播放/删除，支持录音开关、自定义路径与清空全部
-- **音频设备与蓝牙支持**：「设置 → 音频」支持输入/输出设备热切换、蓝牙 `HFP`（双向）与 `A2DP`（仅播放）识别、系统默认输入下自动启用 **Windows WASAPI / macOS VoiceProcessingIO AEC** 回声消除、RNNoise 降噪与抖动缓冲
-- **12 套配色主题 + 中英双语**：6 套深色 + 3 套浅色 + 3 套亮色，支持**每个模式独立记忆主题**；不同模式的来话呼号与不同音频编码（Opus / G.711 / ADPCM / AMBE+2）拥有独立语义色标；一键切换中/英双语
-- **弹窗防穿透**：打开登录、设置、主题、关于等弹窗时自动拦截鼠标与键盘事件，杜绝误触发底层 PTT
+- **统一通话记录与录音**：单条卡片整合呼号、时长、大小、QTH/型号/DMR ID、抖动丢包与内联波形条，悬停播放/删除
+- **音频设备与蓝牙**：输入/输出设备热切换、蓝牙 `HFP`（双向）与 `A2DP`（仅播放）识别、系统默认输入自动启用 **WASAPI / VoiceProcessingIO AEC**、RNNoise 降噪与抖动缓冲
+- **原生自动更新**：启动 4 秒后静默检查 GitHub Release `latest.json`，发现新版本时在右下角显示绿色提示徽章；在「关于」弹窗内支持下载进度条、**SHA-256 完整性校验**与 Windows/Linux 自动替换重启（macOS 自动打开 DMG）
+- **12 套主题 + 双语 + 防穿透**：6 深色 / 3 浅色 / 3 亮色按模式独立记忆；模式来话与编码语义色标；中英实时切换；弹窗打开时阻断底层 PTT 误触
 
 ---
 
 ## 📦 全平台下载
 
-前往 [Releases](../../releases) 页面下载对应平台版本：
+前往 [Releases](../../releases) 页面下载对应版本：
 
-| 平台 | 纯 Rust GPUI 原生版（推荐） | Tauri 版（自动更新 / 商店） |
+| 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| **Windows x64** | `nrl-pulse-gpui-windows-x86_64.exe` / `.zip` | `nrl-pulse-windows-setup.exe` / `nrl-pulse-windows.exe` / `.msix` |
-| **macOS Apple Silicon** | `nrl-pulse-gpui-macos-arm64.dmg` | `nrl-pulse-mac-arm.dmg` |
-| **macOS Intel x64** | `nrl-pulse-gpui-macos-x86_64.dmg` | `nrl-pulse-mac-x64.dmg` |
-| **Linux x64** | `nrl-pulse-gpui-linux-x86_64.tar.gz` | `nrl-pulse-linux` |
+| **Windows x64** | `nrl-pulse-windows-x86_64.exe` / `.zip` | 原生便携版，支持应用内自动更新 |
+| **Windows 商店 / MSIX** | `nrl-pulse-windows.msix` | 微软商店格式（由商店托管更新） |
+| **macOS Apple Silicon** | `nrl-pulse-macos-arm64.dmg` | M 系列芯片，支持检测更新并下载 DMG |
+| **macOS Intel x64** | `nrl-pulse-macos-x86_64.dmg` | Intel 芯片，支持检测更新并下载 DMG |
+| **Linux x64** | `nrl-pulse-linux-x86_64.tar.gz` | 桌面发行包（裸二进制支持应用内更新） |
 
-> **macOS 提示**：GPUI 版采用 ad-hoc 签名，首次打开若提示“无法验证/已损坏”，请执行：
+> **macOS 提示**：直接下载版采用 ad-hoc 签名，首次打开若提示“无法验证/已损坏”，请执行：
 > ```bash
 > xattr -cr "/Applications/NRL Pulse.app"
 > ```
 
 ---
 
-## ⚡ 快速上手
-
-- **NRL 模式**：悬停服务器点 **登录**（推荐 `hamptt 账号密码`）→ 选择群组房间 → 点击 **连接** → 按 **`Space`** 或 PTT 按钮发射。
-- **FMO 模式**：进入「设置 → FMO」登录 hamptt 自动安装证书（或手动导入 4 个 JSON）→ 等待 APRS 发现服务器（未验证服务器可展开黄色卡片获取管理员接入脚本）→ 选择服务器连接并发射。
-- **DMR 模式**：进入「设置 → DMR」填入服务器、密码、呼号、DMR ID 与 ESSID → 连接 → 添加常用 Talk Group 并切换发射组。
-- **RIG 模式**：在左侧切至 **电台**，选择机型与串口（或先开启演示模式），切换拟真面板/现代卡片皮肤开始控制。
-
-> 详细步骤、图文示意图与 FAQ 请查看 **[docs/manual.html](docs/manual.html)**（程序内按 **`F1`** 即可随时打开）。
-
----
-
 ## 🛠 从源码构建
-
-### GPUI 原生桌面端（`rust-desktop/`）
 
 ```bash
 cd rust-desktop
 # macOS / Linux / Windows 兼容 audiopus_sys 内置 opus 的 CMake 声明
-export CMAKE_POLICY_VERSION_MINIMUM=3.5   # Windows PowerShell: $env:CMAKE_POLICY_VERSION_MINIMUM="3.5"
+export CMAKE_POLICY_VERSION_MINIMUM=3.5   # PowerShell: $env:CMAKE_POLICY_VERSION_MINIMUM="3.5"
 
 # 运行核心引擎单元测试
 cargo test -p nrl-core --lib
 
-# 构建 Release 可执行文件
+# 构建 Release 客户端
 cargo build --release -p nrl-gpui
+
+# 商店构建（禁用应用内自动更新；MAS 同时关闭注册入口）
+cargo build --release -p nrl-gpui --features store
+cargo build --release -p nrl-gpui --features mas
 ```
 
 **Linux 构建依赖（Ubuntu/Debian）**：
@@ -134,28 +122,23 @@ sudo apt-get install -y \
   pkg-config cmake autoconf automake libtool
 ```
 
-### Tauri 桌面端
-
-```bash
-pnpm install
-CMAKE_POLICY_VERSION_MINIMUM=3.5 pnpm tauri dev
-CMAKE_POLICY_VERSION_MINIMUM=3.5 pnpm tauri build
-```
-
 ---
 
 ## 📁 目录结构
 
 ```text
 nrl-pulse/
-├── rust-desktop/          # v0.3.0 纯 Rust + GPUI 原生桌面客户端
-│   ├── nrl-core/          # 协议、音频、AEC、RNNoise、AMBE+2 (xombe) 核心库
+├── rust-desktop/          # 纯 Rust + GPUI 原生桌面客户端
+│   ├── nrl-core/          # 协议、音频、AEC、RNNoise、AMBE+2 (xombe)、自动更新器
 │   └── nrl-gpui/          # 原生 GPU 界面（NRL / FMO / DMR / RIG / WALL / COM）
-├── src/ & src-tauri/      # Tauri WebView 桌面端（自动更新 / 商店渠道）
+├── packaging/
+│   ├── icons/             # 应用图标与微软商店磁贴素材
+│   └── store/             # Windows MSIX 与 Mac App Store (MAS) 签名打包脚本
 ├── docs/
 │   ├── manual.html        # 离线完整图文操作与功能手册（已内嵌至程序）
 │   └── room-monitor.md    # 房间监听协议补充说明
-└── .github/workflows/     # 全平台自动化构建与 Release 发布流水线
+├── scripts/               # 版本号更新与发布辅助脚本
+└── .github/workflows/     # 全平台自动化构建、MSIX/MAS、latest.json 与 Release 发布
 ```
 
 ---

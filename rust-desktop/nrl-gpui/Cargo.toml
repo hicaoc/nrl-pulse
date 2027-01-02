@@ -4,6 +4,11 @@ version = "0.3.0"
 edition = "2024"
 description = "Pure-Rust native desktop client for NRL, FMO, DMR, and Rig Control built with GPUI Kit"
 
+[features]
+default = []
+mas = ["nrl-core/mas"]
+store = ["nrl-core/store"]
+
 [dependencies]
 nrl-core = { path = "../nrl-core" }
 gpui-kit = "1.2.0"

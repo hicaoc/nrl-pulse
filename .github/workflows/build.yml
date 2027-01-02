@@ -10,478 +10,11 @@ on:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  CMAKE_POLICY_VERSION_MINIMUM: "3.5"
 
 jobs:
   build-windows:
     name: Windows (x86_64)
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4.2.2
-
-      - uses: pnpm/action-setup@v4.1.0
-
-      - uses: actions/setup-node@v4.4.0
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-pc-windows-msvc
-
-      - name: Cache cargo
-        uses: actions/cache@v4.2.3
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            src-tauri/target
-          key: windows-cargo-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ hashFiles('src-tauri/tauri.conf.json', 'package.json', 'src-tauri/Cargo.toml') }}
-          restore-keys: |
-            windows-cargo-${{ hashFiles('src-tauri/Cargo.lock') }}-
-            windows-cargo-
-
-      - name: Install frontend deps
-        run: pnpm install --no-frozen-lockfile
-
-      - name: Clean stale bundle artifacts
-        run: |
-          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue src-tauri/target/release/bundle
-          Get-ChildItem -Path src-tauri/target -Directory -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -ne 'debug' } |
-            ForEach-Object {
-              $bundle = Join-Path $_.FullName "release/bundle"
-              Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $bundle
-            }
-
-      - name: Build
-        env:
-          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
-        # Windows updater 必须发布 NSIS installer，而不是 release 目录下的裸 exe。
-        # createUpdaterArtifacts=true 会同时生成 setup.exe.sig。
-        run: pnpm build && ./node_modules/.bin/tauri build --target x86_64-pc-windows-msvc --bundles nsis
-
-      - uses: actions/upload-artifact@v4.6.2
-        with:
-          name: nrl-pulse-windows-updater
-          path: |
-            src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
-            src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe.sig
-          if-no-files-found: error
-
-      - uses: actions/upload-artifact@v4.6.2
-        with:
-          name: nrl-pulse-windows
-          path: src-tauri/target/x86_64-pc-windows-msvc/release/nrl-pulse.exe
-
-  build-windows-msix:
-    name: Windows MSIX
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4.2.2
-
-      - uses: pnpm/action-setup@v4.1.0
-
-      - uses: actions/setup-node@v4.4.0
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-pc-windows-msvc
-
-      - name: Cache cargo
-        uses: actions/cache@v4.2.3
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            src-tauri/target
-          key: windows-msix-cargo-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ hashFiles('src-tauri/tauri.conf.json', 'src-tauri/tauri.store.json', 'package.json', 'src-tauri/Cargo.toml') }}
-          restore-keys: |
-            windows-msix-cargo-${{ hashFiles('src-tauri/Cargo.lock') }}-
-            windows-msix-cargo-
-
-      - name: Install frontend deps
-        run: pnpm install --no-frozen-lockfile
-
-      - name: Clean stale bundle artifacts
-        run: |
-          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue src-tauri/target/release/bundle
-          Get-ChildItem -Path src-tauri/target -Directory -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -ne 'debug' } |
-            ForEach-Object {
-              $bundle = Join-Path $_.FullName "release/bundle"
-              Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $bundle
-            }
-          # cargo 缓存会恢复历史 msix，导致 artifact 混入旧版本、Release 收集时互相覆盖
-          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue src-tauri/target/msix
-
-      - name: Write MSIX signing certificate
-        id: msix_cert
-        shell: powershell
-        run: |
-          if ("${{ secrets.MSIX_CERTIFICATE_BASE64 }}") {
-            New-Item -ItemType Directory -Path "src-tauri/target" -Force | Out-Null
-            $bytes = [Convert]::FromBase64String("${{ secrets.MSIX_CERTIFICATE_BASE64 }}")
-            [IO.File]::WriteAllBytes("src-tauri/target/msix-cert.pfx", $bytes)
-            "has_cert=true" >> $env:GITHUB_OUTPUT
-          } else {
-            "has_cert=false" >> $env:GITHUB_OUTPUT
-          }
-
-      - name: Build store binary (updater disabled)
-        env:
-          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
-        run: pnpm build && ./node_modules/.bin/tauri build --config src-tauri/tauri.store.json --no-bundle
-
-      - name: Pack MSIX
-        env:
-          MSIX_IDENTITY_NAME: ${{ secrets.MSIX_IDENTITY_NAME }}
-          MSIX_PUBLISHER: ${{ secrets.MSIX_PUBLISHER }}
-          MSIX_PUBLISHER_DISPLAY_NAME: ${{ secrets.MSIX_PUBLISHER_DISPLAY_NAME }}
-          MSIX_CERT: ${{ steps.msix_cert.outputs.has_cert == 'true' && 'src-tauri/target/msix-cert.pfx' || '' }}
-          MSIX_CERT_PASSWORD: ${{ secrets.MSIX_CERTIFICATE_PASSWORD }}
-        shell: powershell
-        run: powershell -ExecutionPolicy Bypass -File src-tauri/store/build-msix.ps1 -SkipBuild
-
-      - uses: actions/upload-artifact@v4.6.2
-        with:
-          name: nrl-pulse-windows-msix
-          path: src-tauri/target/msix/*.msix
-          if-no-files-found: error
-
-  build-linux:
-    name: Linux (x86_64)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4.2.2
-
-      - uses: pnpm/action-setup@v4.1.0
-
-      - uses: actions/setup-node@v4.4.0
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: x86_64-unknown-linux-gnu
-
-      - name: Cache cargo
-        uses: actions/cache@v4.2.3
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            src-tauri/target
-          key: linux-cargo-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ hashFiles('src-tauri/tauri.conf.json', 'package.json', 'src-tauri/Cargo.toml') }}
-          restore-keys: |
-            linux-cargo-${{ hashFiles('src-tauri/Cargo.lock') }}-
-            linux-cargo-
-
-      - name: Install system deps
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libwebkit2gtk-4.1-dev \
-            libgtk-3-dev \
-            libayatana-appindicator3-dev \
-            librsvg2-dev \
-            libasound2-dev \
-            patchelf
-
-      - name: Install frontend deps
-        run: pnpm install --no-frozen-lockfile
-
-      - name: Clean stale bundle artifacts
-        run: find src-tauri/target -maxdepth 3 -type d -name bundle -exec rm -rf {} + || true
-
-      - name: Build
-        env:
-          # 同 macOS：audiopus_sys 内置 opus 与老 CMake 声明的兼容（CMake 4.x 移除 <3.5 兼容）
-          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
-        run: pnpm build && ./node_modules/.bin/tauri build --target x86_64-unknown-linux-gnu --no-bundle
-
-      - name: Sign Linux binary
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
-        run: |
-          ./node_modules/.bin/tauri signer sign --password "" \
-            src-tauri/target/x86_64-unknown-linux-gnu/release/nrl-pulse
-
-      - uses: actions/upload-artifact@v4.6.2
-        with:
-          name: nrl-pulse-linux
-          path: src-tauri/target/x86_64-unknown-linux-gnu/release/nrl-pulse
-
-      - uses: actions/upload-artifact@v4.6.2
-        with:
-          name: nrl-pulse-linux-sig
-          path: src-tauri/target/x86_64-unknown-linux-gnu/release/nrl-pulse.sig
-
-  build-mac:
-    name: macOS (ARM + Intel)
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4.2.2
-
-      - uses: pnpm/action-setup@v4.1.0
-
-      - uses: actions/setup-node@v4.4.0
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
-
-      - name: Cache cargo
-        uses: actions/cache@v4.2.3
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            src-tauri/target
-          key: mac-cargo-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ hashFiles('src-tauri/tauri.conf.json', 'package.json', 'src-tauri/Cargo.toml') }}
-          restore-keys: |
-            mac-cargo-${{ hashFiles('src-tauri/Cargo.lock') }}-
-            mac-cargo-
-
-      - name: Generate icon.icns
-        run: |
-          mkdir -p /tmp/nrl.iconset
-          sips -z 16 16     src-tauri/icons/icon.png --out /tmp/nrl.iconset/icon_16x16.png
-          sips -z 32 32     src-tauri/icons/icon.png --out /tmp/nrl.iconset/icon_16x16@2x.png
-          sips -z 32 32     src-tauri/icons/icon.png --out /tmp/nrl.iconset/icon_32x32.png
-          sips -z 64 64     src-tauri/icons/icon.png --out /tmp/nrl.iconset/icon_32x32@2x.png
-          sips -z 128 128   src-tauri/icons/icon.png --out /tmp/nrl.iconset/icon_128x128.png
-          sips -z 256 256   src-tauri/icons/icon.png --out /tmp/nrl.iconset/icon_128x128@2x.png
-          sips -z 256 256   src-tauri/icons/icon.png --out /tmp/nrl.iconset/icon_256x256.png
-          sips -z 512 512   src-tauri/icons/icon.png --out /tmp/nrl.iconset/icon_256x256@2x.png
-          sips -z 512 512   src-tauri/icons/icon.png --out /tmp/nrl.iconset/icon_512x512.png
-          cp src-tauri/icons/icon.png                    /tmp/nrl.iconset/icon_512x512@2x.png
-          iconutil -c icns /tmp/nrl.iconset -o src-tauri/icons/icon.icns
-
-      - name: Install frontend deps
-        run: pnpm install --no-frozen-lockfile
-
-      - name: Clean stale bundle artifacts
-        run: find src-tauri/target -maxdepth 3 -type d -name bundle -exec rm -rf {} + || true
-
-      - name: Build ARM
-        env:
-          # CMake 4.x 移除了对 <3.5 老项目的兼容，audiopus_sys 内置 opus 还是老声明
-          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: pnpm build && ./node_modules/.bin/tauri build --target aarch64-apple-darwin
-
-      - name: Build Intel x86_64
-        env:
-          # 同 ARM：audiopus_sys 内置 opus 与老 CMake 声明的兼容
-          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: ./node_modules/.bin/tauri build --target x86_64-apple-darwin
-
-      - name: Collect macOS bundle artifacts
-        run: |
-          echo "=== bundle output ==="
-          find src-tauri/target/aarch64-apple-darwin/release/bundle -type f | sort
-          find src-tauri/target/x86_64-apple-darwin/release/bundle -type f | sort
-          echo "====================="
-
-          find src-tauri/target/aarch64-apple-darwin/release/bundle/dmg -name "*.dmg" -exec cp {} nrl-pulse-mac-arm.dmg \;
-          find src-tauri/target/x86_64-apple-darwin/release/bundle/dmg -name "*.dmg" -exec cp {} nrl-pulse-mac-x64.dmg \;
-
-          # updater artifacts (.app.tar.gz) — optional, only present when createUpdaterArtifacts: true takes effect
-          find src-tauri/target/aarch64-apple-darwin/release/bundle/macos -name "*.app.tar.gz"     -exec cp {} nrl-pulse-mac-arm.app.tar.gz \; || true
-          find src-tauri/target/x86_64-apple-darwin/release/bundle/macos -name "*.app.tar.gz"     -exec cp {} nrl-pulse-mac-x64.app.tar.gz \; || true
-          find src-tauri/target/aarch64-apple-darwin/release/bundle/macos -name "*.app.tar.gz.sig" -exec cp {} nrl-pulse-mac-arm.app.tar.gz.sig \; || true
-          find src-tauri/target/x86_64-apple-darwin/release/bundle/macos -name "*.app.tar.gz.sig" -exec cp {} nrl-pulse-mac-x64.app.tar.gz.sig \; || true
-
-      - uses: actions/upload-artifact@v4.6.2
-        with:
-          name: nrl-pulse-mac-arm
-          path: nrl-pulse-mac-arm.dmg
-
-      - uses: actions/upload-artifact@v4.6.2
-        with:
-          name: nrl-pulse-mac-arm-updater
-          path: nrl-pulse-mac-arm.app.tar.gz
-          if-no-files-found: warn
-
-      - uses: actions/upload-artifact@v4.6.2
-        with:
-          name: nrl-pulse-mac-arm-sig
-          path: nrl-pulse-mac-arm.app.tar.gz.sig
-          if-no-files-found: warn
-
-      - uses: actions/upload-artifact@v4.6.2
-        with:
-          name: nrl-pulse-mac-x64
-          path: nrl-pulse-mac-x64.dmg
-
-      - uses: actions/upload-artifact@v4.6.2
-        with:
-          name: nrl-pulse-mac-x64-updater
-          path: nrl-pulse-mac-x64.app.tar.gz
-          if-no-files-found: warn
-
-      - uses: actions/upload-artifact@v4.6.2
-        with:
-          name: nrl-pulse-mac-x64-sig
-          path: nrl-pulse-mac-x64.app.tar.gz.sig
-          if-no-files-found: warn
-
-  build-mas:
-    name: macOS App Store (MAS)
-    # 固定 macos-15：确保 codesign 原生将 Contents/embedded.provisionprofile 封入签名，
-    # 产出无 ITMS-90889 警告、TestFlight 可用的构建
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4.2.2
-
-      - uses: pnpm/action-setup@v4.1.0
-
-      - uses: actions/setup-node@v4.4.0
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
-
-      - name: Cache cargo
-        uses: actions/cache@v4.2.3
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            src-tauri/target
-          key: mas-cargo-${{ hashFiles('src-tauri/Cargo.lock') }}-${{ hashFiles('src-tauri/Cargo.toml', 'src-tauri/tauri.conf.json', 'src-tauri/tauri.mas.json', 'package.json') }}
-          restore-keys: |
-            mas-cargo-${{ hashFiles('src-tauri/Cargo.lock') }}-
-            mas-cargo-
-
-      - name: Generate icon.icns
-        run: |
-          mkdir -p /tmp/nrl.iconset
-          sips -z 16 16     src-tauri/icons/icon.png --out /tmp/nrl.iconset/icon_16x16.png
-          sips -z 32 32     src-tauri/icons/icon.png --out /tmp/nrl.iconset/icon_16x16@2x.png
-          sips -z 32 32     src-tauri/icons/icon.png --out /tmp/nrl.iconset/icon_32x32.png
-          sips -z 64 64     src-tauri/icons/icon.png --out /tmp/nrl.iconset/icon_32x32@2x.png
-          sips -z 128 128   src-tauri/icons/icon.png --out /tmp/nrl.iconset/icon_128x128.png
-          sips -z 256 256   src-tauri/icons/icon.png --out /tmp/nrl.iconset/icon_128x128@2x.png
-          sips -z 256 256   src-tauri/icons/icon.png --out /tmp/nrl.iconset/icon_256x256.png
-          sips -z 512 512   src-tauri/icons/icon.png --out /tmp/nrl.iconset/icon_256x256@2x.png
-          sips -z 512 512   src-tauri/icons/icon.png --out /tmp/nrl.iconset/icon_512x512.png
-          cp src-tauri/icons/ios/AppIcon-512@2x.png      /tmp/nrl.iconset/icon_512x512@2x.png
-          iconutil -c icns /tmp/nrl.iconset -o src-tauri/icons/icon.icns
-
-      - name: Install frontend deps
-        run: pnpm install --no-frozen-lockfile
-
-      - name: Clean stale bundle artifacts
-        run: find src-tauri/target -maxdepth 3 -type d -name bundle -exec rm -rf {} + || true
-
-      # MAS 版：--no-default-features 关闭 macos-private-api（App Store 禁止私有 API），
-      # tauri.mas.json 关闭内置 updater（商店托管更新）并改用 App Sandbox entitlements
-      - name: Build MAS app
-        env:
-          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
-        run: pnpm build && ./node_modules/.bin/tauri build --config src-tauri/tauri.mas.json --target universal-apple-darwin --bundles app -- --no-default-features --features mas
-
-      - name: Sign and package for App Store
-        id: mas_pkg
-        env:
-          MAS_DISTRIBUTION_CERT_BASE64: ${{ secrets.MAS_DISTRIBUTION_CERT_BASE64 }}
-          MAS_DISTRIBUTION_CERT_PASSWORD: ${{ secrets.MAS_DISTRIBUTION_CERT_PASSWORD }}
-          MAS_INSTALLER_CERT_BASE64: ${{ secrets.MAS_INSTALLER_CERT_BASE64 }}
-          MAS_INSTALLER_CERT_PASSWORD: ${{ secrets.MAS_INSTALLER_CERT_PASSWORD }}
-          MAS_PROVISIONING_PROFILE_BASE64: ${{ secrets.MAS_PROVISIONING_PROFILE_BASE64 }}
-          APPLE_DISTRIBUTION_IDENTITY: ${{ secrets.APPLE_DISTRIBUTION_IDENTITY }}
-          APPLE_INSTALLER_IDENTITY: ${{ secrets.APPLE_INSTALLER_IDENTITY }}
-        run: |
-          if [ -z "$MAS_DISTRIBUTION_CERT_BASE64" ] || [ -z "$MAS_INSTALLER_CERT_BASE64" ] || [ -z "$MAS_PROVISIONING_PROFILE_BASE64" ]; then
-            echo "WARN: 未配置 MAS 签名 secrets，跳过签名打包（仅验证编译）"
-            echo "packaged=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          KEYCHAIN="$RUNNER_TEMP/mas-build.keychain-db"
-          security create-keychain -p maspass "$KEYCHAIN"
-          security set-keychain-settings -lut 21600 "$KEYCHAIN"
-          security unlock-keychain -p maspass "$KEYCHAIN"
-          echo "$MAS_DISTRIBUTION_CERT_BASE64" | base64 -d > "$RUNNER_TEMP/mas-dist.p12"
-          echo "$MAS_INSTALLER_CERT_BASE64" | base64 -d > "$RUNNER_TEMP/mas-installer.p12"
-          security import "$RUNNER_TEMP/mas-dist.p12" -k "$KEYCHAIN" -P "$MAS_DISTRIBUTION_CERT_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productbuild -T /usr/bin/security
-          security import "$RUNNER_TEMP/mas-installer.p12" -k "$KEYCHAIN" -P "$MAS_INSTALLER_CERT_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productbuild -T /usr/bin/security
-          security set-key-partition-list -S apple-tool:,apple: -s -k maspass "$KEYCHAIN"
-          security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
-          echo "$MAS_PROVISIONING_PROFILE_BASE64" | base64 -d > "$RUNNER_TEMP/mas.provisionprofile"
-          MAS_PROVISIONING_PROFILE="$RUNNER_TEMP/mas.provisionprofile" bash src-tauri/store/build-mas.sh
-          echo "packaged=true" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/upload-artifact@v4.6.2
-        if: steps.mas_pkg.outputs.packaged == 'true'
-        with:
-          name: nrl-pulse-macos-appstore
-          path: src-tauri/target/mas/*.pkg
-          if-no-files-found: error
-
-      - name: Upload to App Store Connect
-        if: steps.mas_pkg.outputs.packaged == 'true'
-        env:
-          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
-          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
-          ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
-        run: |
-          if [ -z "$ASC_API_KEY_ID" ]; then echo "skip: ASC_API_KEY_ID 未配置"; exit 0; fi
-          mkdir -p ~/.appstoreconnect/private_keys
-          echo "$ASC_API_KEY_P8_BASE64" | base64 -d > ~/.appstoreconnect/private_keys/AuthKey_${ASC_API_KEY_ID}.p8
-          PKG=$(ls -t src-tauri/target/mas/*.pkg | head -1)
-          set +e
-          xcrun altool --validate-app -f "$PKG" -t macos --apiKey "$ASC_API_KEY_ID" --apiIssuer "$ASC_API_ISSUER_ID" 2>&1 | tee /tmp/altool-validate.log
-          VRC=${PIPESTATUS[0]}
-          set -e
-          if [ "$VRC" -ne 0 ] && ! grep -q "already been used" /tmp/altool-validate.log; then
-            exit "$VRC"
-          fi
-          set +e
-          xcrun altool --upload-app -f "$PKG" -t macos --apiKey "$ASC_API_KEY_ID" --apiIssuer "$ASC_API_ISSUER_ID" 2>&1 | tee /tmp/altool-upload.log
-          RC=${PIPESTATUS[0]}
-          set -e
-          if [ "$RC" -ne 0 ]; then
-            if grep -q "already been used" /tmp/altool-upload.log; then
-              echo "同版本构建已存在，跳过上传（ASC 保留现有构建）"
-            else
-              exit "$RC"
-            fi
-          fi
-
-  build-gpui-windows:
-    name: GPUI Windows (x86_64)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4.2.2
@@ -502,33 +35,73 @@ jobs:
             gpui-windows-cargo-${{ hashFiles('rust-desktop/Cargo.lock') }}-
             gpui-windows-cargo-
 
-      - name: Test and build GPUI Windows
+      - name: Test and build Windows release
         working-directory: rust-desktop
         shell: powershell
-        env:
-          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
         run: |
+          rustup target add x86_64-pc-windows-msvc
           cargo test -p nrl-core --lib
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo build --release -p nrl-gpui --target x86_64-pc-windows-msvc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Package GPUI Windows artifact
+      - name: Package Windows artifact
         shell: powershell
         run: |
-          Copy-Item rust-desktop/target/x86_64-pc-windows-msvc/release/nrl-gpui.exe nrl-pulse-gpui-windows-x86_64.exe
-          Compress-Archive -Path nrl-pulse-gpui-windows-x86_64.exe -DestinationPath nrl-pulse-gpui-windows-x86_64.zip -Force
+          Copy-Item rust-desktop/target/x86_64-pc-windows-msvc/release/nrl-gpui.exe nrl-pulse-windows-x86_64.exe
+          Compress-Archive -Path nrl-pulse-windows-x86_64.exe -DestinationPath nrl-pulse-windows-x86_64.zip -Force
 
       - uses: actions/upload-artifact@v4.6.2
         with:
-          name: nrl-pulse-gpui-windows
+          name: nrl-pulse-windows
           path: |
-            nrl-pulse-gpui-windows-x86_64.exe
-            nrl-pulse-gpui-windows-x86_64.zip
+            nrl-pulse-windows-x86_64.exe
+            nrl-pulse-windows-x86_64.zip
           if-no-files-found: error
 
-  build-gpui-linux:
-    name: GPUI Linux (x86_64)
+  build-windows-msix:
+    name: Windows MSIX
+    needs: build-windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4.2.2
+
+      - uses: actions/download-artifact@v4.3.0
+        with:
+          name: nrl-pulse-windows
+          path: artifacts
+
+      - name: Write MSIX signing certificate
+        id: msix_cert
+        shell: powershell
+        run: |
+          if ("${{ secrets.MSIX_CERTIFICATE_BASE64 }}") {
+            New-Item -ItemType Directory -Path "rust-desktop/target" -Force | Out-Null
+            $bytes = [Convert]::FromBase64String("${{ secrets.MSIX_CERTIFICATE_BASE64 }}")
+            [IO.File]::WriteAllBytes("rust-desktop/target/msix-cert.pfx", $bytes)
+            "has_cert=true" >> $env:GITHUB_OUTPUT
+          } else {
+            "has_cert=false" >> $env:GITHUB_OUTPUT
+          }
+
+      - name: Pack MSIX
+        env:
+          MSIX_IDENTITY_NAME: ${{ secrets.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ secrets.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ secrets.MSIX_PUBLISHER_DISPLAY_NAME }}
+          MSIX_CERT: ${{ steps.msix_cert.outputs.has_cert == 'true' && 'rust-desktop/target/msix-cert.pfx' || '' }}
+          MSIX_CERT_PASSWORD: ${{ secrets.MSIX_CERTIFICATE_PASSWORD }}
+        shell: powershell
+        run: powershell -ExecutionPolicy Bypass -File packaging/store/build-msix.ps1 -SkipBuild -ExePath artifacts/nrl-pulse-windows-x86_64.exe
+
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: nrl-pulse-windows-msix
+          path: rust-desktop/target/msix/*.msix
+          if-no-files-found: error
+
+  build-linux:
+    name: Linux (x86_64)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4.2.2
@@ -559,30 +132,32 @@ jobs:
             libasound2-dev libudev-dev libssl-dev libzstd-dev libopus-dev \
             pkg-config cmake autoconf automake libtool
 
-      - name: Test and build GPUI Linux
+      - name: Test and build Linux release
         working-directory: rust-desktop
-        env:
-          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
         run: |
+          rustup target add x86_64-unknown-linux-gnu
           cargo test -p nrl-core --lib
           cargo build --release -p nrl-gpui --target x86_64-unknown-linux-gnu
 
-      - name: Package GPUI Linux artifact
+      - name: Package Linux artifacts
         run: |
+          cp rust-desktop/target/x86_64-unknown-linux-gnu/release/nrl-gpui nrl-pulse-linux-x86_64
+          chmod +x nrl-pulse-linux-x86_64
           mkdir -p stage-linux
-          cp rust-desktop/target/x86_64-unknown-linux-gnu/release/nrl-gpui stage-linux/nrl-pulse
-          chmod +x stage-linux/nrl-pulse
+          cp nrl-pulse-linux-x86_64 stage-linux/nrl-pulse
           cp rust-desktop/nrl-gpui/assets/nrl_logo.png stage-linux/nrl_logo.png
-          tar -czf nrl-pulse-gpui-linux-x86_64.tar.gz -C stage-linux .
+          tar -czf nrl-pulse-linux-x86_64.tar.gz -C stage-linux .
 
       - uses: actions/upload-artifact@v4.6.2
         with:
-          name: nrl-pulse-gpui-linux
-          path: nrl-pulse-gpui-linux-x86_64.tar.gz
+          name: nrl-pulse-linux
+          path: |
+            nrl-pulse-linux-x86_64
+            nrl-pulse-linux-x86_64.tar.gz
           if-no-files-found: error
 
-  build-gpui-mac:
-    name: GPUI macOS (ARM + Intel)
+  build-mac:
+    name: macOS (ARM + Intel)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4.2.2
@@ -603,17 +178,15 @@ jobs:
             gpui-mac-cargo-${{ hashFiles('rust-desktop/Cargo.lock') }}-
             gpui-mac-cargo-
 
-      - name: Test and build GPUI macOS
+      - name: Test and build macOS releases
         working-directory: rust-desktop
-        env:
-          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
         run: |
           rustup target add aarch64-apple-darwin x86_64-apple-darwin
           cargo test -p nrl-core --lib
           cargo build --release -p nrl-gpui --target aarch64-apple-darwin
           cargo build --release -p nrl-gpui --target x86_64-apple-darwin
 
-      - name: Package GPUI macOS DMGs
+      - name: Package macOS DMGs
         run: |
           VERSION=$(grep -m1 '^version' rust-desktop/nrl-gpui/Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')
           ICON_SRC="rust-desktop/nrl-gpui/assets/nrl_logo.png"
@@ -651,7 +224,7 @@ jobs:
             <key>CFBundleDisplayName</key>
             <string>NRL Pulse</string>
             <key>CFBundleIdentifier</key>
-            <string>com.nrl.pulse.gpui</string>
+            <string>com.nrl.pulse</string>
             <key>CFBundleExecutable</key>
             <string>nrl-gpui</string>
             <key>CFBundleIconFile</key>
@@ -670,27 +243,191 @@ jobs:
             <string>NRL Pulse needs microphone access for voice transmission.</string>
             <key>NSLocalNetworkUsageDescription</key>
             <string>NRL Pulse needs local network access to communicate with radio servers and devices.</string>
+            <key>ITSAppUsesNonExemptEncryption</key>
+            <false/>
           </dict>
           </plist>
           EOF
             codesign --force --deep --sign - "$APP"
             ln -s /Applications "${STAGE}/Applications"
-            hdiutil create -volname "NRL Pulse" -srcfolder "$STAGE" -ov -format UDZO "nrl-pulse-gpui-macos-${ARCH}.dmg"
+            hdiutil create -volname "NRL Pulse" -srcfolder "$STAGE" -ov -format UDZO "nrl-pulse-macos-${ARCH}.dmg"
           done
 
       - uses: actions/upload-artifact@v4.6.2
         with:
-          name: nrl-pulse-gpui-mac
+          name: nrl-pulse-mac
           path: |
-            nrl-pulse-gpui-macos-arm64.dmg
-            nrl-pulse-gpui-macos-x86_64.dmg
+            nrl-pulse-macos-arm64.dmg
+            nrl-pulse-macos-x86_64.dmg
           if-no-files-found: error
+
+  build-mas:
+    name: macOS App Store (MAS)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4.2.2
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Cache cargo
+        uses: actions/cache@v4.2.3
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust-desktop/target
+          key: gpui-mas-cargo-${{ hashFiles('rust-desktop/Cargo.lock') }}-${{ hashFiles('rust-desktop/Cargo.toml', 'rust-desktop/nrl-core/Cargo.toml', 'rust-desktop/nrl-gpui/Cargo.toml', 'packaging/store/mas-bundle-version.txt') }}
+          restore-keys: |
+            gpui-mas-cargo-${{ hashFiles('rust-desktop/Cargo.lock') }}-
+            gpui-mas-cargo-
+
+      - name: Build universal MAS binary
+        working-directory: rust-desktop
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          cargo build --release -p nrl-gpui --features mas --target aarch64-apple-darwin
+          cargo build --release -p nrl-gpui --features mas --target x86_64-apple-darwin
+          mkdir -p target/mas-stage
+          lipo -create \
+            target/aarch64-apple-darwin/release/nrl-gpui \
+            target/x86_64-apple-darwin/release/nrl-gpui \
+            -output target/mas-stage/nrl-gpui-universal
+
+      - name: Assemble MAS app bundle
+        run: |
+          VERSION=$(grep -m1 '^version' rust-desktop/nrl-gpui/Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')
+          BUILD_NUM=$(tr -d '[:space:]' < packaging/store/mas-bundle-version.txt)
+          ICON_SRC="rust-desktop/nrl-gpui/assets/nrl_logo.png"
+          rm -rf /tmp/mas.iconset /tmp/mas-AppIcon.icns
+          mkdir -p /tmp/mas.iconset
+          sips -z 16 16     "$ICON_SRC" --out /tmp/mas.iconset/icon_16x16.png
+          sips -z 32 32     "$ICON_SRC" --out /tmp/mas.iconset/icon_16x16@2x.png
+          sips -z 32 32     "$ICON_SRC" --out /tmp/mas.iconset/icon_32x32.png
+          sips -z 64 64     "$ICON_SRC" --out /tmp/mas.iconset/icon_32x32@2x.png
+          sips -z 128 128   "$ICON_SRC" --out /tmp/mas.iconset/icon_128x128.png
+          sips -z 256 256   "$ICON_SRC" --out /tmp/mas.iconset/icon_128x128@2x.png
+          sips -z 256 256   "$ICON_SRC" --out /tmp/mas.iconset/icon_256x256.png
+          sips -z 512 512   "$ICON_SRC" --out /tmp/mas.iconset/icon_256x256@2x.png
+          sips -z 512 512   "$ICON_SRC" --out /tmp/mas.iconset/icon_512x512.png
+          sips -z 1024 1024 "$ICON_SRC" --out /tmp/mas.iconset/icon_512x512@2x.png
+          iconutil -c icns /tmp/mas.iconset -o /tmp/mas-AppIcon.icns
+
+          APP="rust-desktop/target/mas-stage/NRL互联.app"
+          rm -rf "$APP"
+          mkdir -p "${APP}/Contents/MacOS" "${APP}/Contents/Resources"
+          cp rust-desktop/target/mas-stage/nrl-gpui-universal "${APP}/Contents/MacOS/nrl-gpui"
+          chmod +x "${APP}/Contents/MacOS/nrl-gpui"
+          cp /tmp/mas-AppIcon.icns "${APP}/Contents/Resources/AppIcon.icns"
+          cat > "${APP}/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key>
+            <string>NRL互联</string>
+            <key>CFBundleDisplayName</key>
+            <string>NRL互联</string>
+            <key>CFBundleIdentifier</key>
+            <string>com.nrlptt.pttapp</string>
+            <key>CFBundleExecutable</key>
+            <string>nrl-gpui</string>
+            <key>CFBundleIconFile</key>
+            <string>AppIcon</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>LSApplicationCategoryType</key>
+            <string>public.app-category.utilities</string>
+            <key>CFBundleShortVersionString</key>
+            <string>${VERSION}</string>
+            <key>CFBundleVersion</key>
+            <string>${BUILD_NUM}</string>
+            <key>LSMinimumSystemVersion</key>
+            <string>12.0</string>
+            <key>NSHighResolutionCapable</key>
+            <true/>
+            <key>NSMicrophoneUsageDescription</key>
+            <string>NRL互联需要访问麦克风用于语音对讲。</string>
+            <key>NSLocalNetworkUsageDescription</key>
+            <string>NRL互联需要访问局域网以连接无线电服务器与设备。</string>
+            <key>ITSAppUsesNonExemptEncryption</key>
+            <false/>
+          </dict>
+          </plist>
+          EOF
+
+      - name: Sign and package for App Store
+        id: mas_pkg
+        env:
+          MAS_DISTRIBUTION_CERT_BASE64: ${{ secrets.MAS_DISTRIBUTION_CERT_BASE64 }}
+          MAS_DISTRIBUTION_CERT_PASSWORD: ${{ secrets.MAS_DISTRIBUTION_CERT_PASSWORD }}
+          MAS_INSTALLER_CERT_BASE64: ${{ secrets.MAS_INSTALLER_CERT_BASE64 }}
+          MAS_INSTALLER_CERT_PASSWORD: ${{ secrets.MAS_INSTALLER_CERT_PASSWORD }}
+          MAS_PROVISIONING_PROFILE_BASE64: ${{ secrets.MAS_PROVISIONING_PROFILE_BASE64 }}
+          APPLE_DISTRIBUTION_IDENTITY: ${{ secrets.APPLE_DISTRIBUTION_IDENTITY }}
+          APPLE_INSTALLER_IDENTITY: ${{ secrets.APPLE_INSTALLER_IDENTITY }}
+        run: |
+          if [ -z "$MAS_DISTRIBUTION_CERT_BASE64" ] || [ -z "$MAS_INSTALLER_CERT_BASE64" ] || [ -z "$MAS_PROVISIONING_PROFILE_BASE64" ]; then
+            echo "WARN: MAS signing secrets not configured; skipping signing/packaging."
+            echo "packaged=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          KEYCHAIN="$RUNNER_TEMP/mas-build.keychain-db"
+          security create-keychain -p maspass "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p maspass "$KEYCHAIN"
+          echo "$MAS_DISTRIBUTION_CERT_BASE64" | base64 -d > "$RUNNER_TEMP/mas-dist.p12"
+          echo "$MAS_INSTALLER_CERT_BASE64" | base64 -d > "$RUNNER_TEMP/mas-installer.p12"
+          security import "$RUNNER_TEMP/mas-dist.p12" -k "$KEYCHAIN" -P "$MAS_DISTRIBUTION_CERT_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productbuild -T /usr/bin/security
+          security import "$RUNNER_TEMP/mas-installer.p12" -k "$KEYCHAIN" -P "$MAS_INSTALLER_CERT_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productbuild -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple: -s -k maspass "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+          echo "$MAS_PROVISIONING_PROFILE_BASE64" | base64 -d > "$RUNNER_TEMP/mas.provisionprofile"
+          MAS_PROVISIONING_PROFILE="$RUNNER_TEMP/mas.provisionprofile" bash packaging/store/build-mas.sh
+          echo "packaged=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4.6.2
+        if: steps.mas_pkg.outputs.packaged == 'true'
+        with:
+          name: nrl-pulse-macos-appstore
+          path: rust-desktop/target/mas/*.pkg
+          if-no-files-found: error
+
+      - name: Upload to App Store Connect
+        if: steps.mas_pkg.outputs.packaged == 'true'
+        env:
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8_BASE64: ${{ secrets.ASC_API_KEY_P8_BASE64 }}
+        run: |
+          if [ -z "$ASC_API_KEY_ID" ]; then echo "skip: ASC_API_KEY_ID not configured"; exit 0; fi
+          mkdir -p ~/.appstoreconnect/private_keys
+          echo "$ASC_API_KEY_P8_BASE64" | base64 -d > ~/.appstoreconnect/private_keys/AuthKey_${ASC_API_KEY_ID}.p8
+          PKG=$(ls -t rust-desktop/target/mas/*.pkg | head -1)
+          set +e
+          xcrun altool --validate-app -f "$PKG" -t macos --apiKey "$ASC_API_KEY_ID" --apiIssuer "$ASC_API_ISSUER_ID" 2>&1 | tee /tmp/altool-validate.log
+          VRC=${PIPESTATUS[0]}
+          set -e
+          if [ "$VRC" -ne 0 ] && ! grep -q "already been used" /tmp/altool-validate.log; then
+            exit "$VRC"
+          fi
+          set +e
+          xcrun altool --upload-app -f "$PKG" -t macos --apiKey "$ASC_API_KEY_ID" --apiIssuer "$ASC_API_ISSUER_ID" 2>&1 | tee /tmp/altool-upload.log
+          RC=${PIPESTATUS[0]}
+          set -e
+          if [ "$RC" -ne 0 ]; then
+            if grep -q "already been used" /tmp/altool-upload.log; then
+              echo "Build already exists on App Store Connect; skipping upload."
+            else
+              exit "$RC"
+            fi
+          fi
 
   release:
     name: Release
-    needs: [build-windows, build-windows-msix, build-linux, build-mac, build-gpui-windows, build-gpui-linux, build-gpui-mac]
+    needs: [build-windows, build-windows-msix, build-linux, build-mac]
     runs-on: ubuntu-latest
-    # push main 或手动触发时发布
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     permissions:
       contents: write
@@ -700,8 +437,8 @@ jobs:
       - name: Read version
         id: version
         run: |
-          VERSION=$(node -p "require('./package.json').version")
-          echo "version=v${VERSION}" >> $GITHUB_OUTPUT
+          VERSION=$(grep -m1 '^version' rust-desktop/nrl-gpui/Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "version=v${VERSION}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/download-artifact@v4.3.0
         with:
@@ -709,67 +446,37 @@ jobs:
 
       - name: Collect artifacts
         run: |
-          cp artifacts/nrl-pulse-windows/nrl-pulse.exe              nrl-pulse-windows.exe
-          find artifacts/nrl-pulse-windows-updater -name "*-setup.exe" -exec cp {} nrl-pulse-windows-setup.exe \;
-          find artifacts/nrl-pulse-windows-updater -name "*-setup.exe.sig" -exec cp {} nrl-pulse-windows-setup.exe.sig \;
+          cp artifacts/nrl-pulse-windows/nrl-pulse-windows-x86_64.exe  nrl-pulse-windows-x86_64.exe
+          cp artifacts/nrl-pulse-windows/nrl-pulse-windows-x86_64.zip  nrl-pulse-windows-x86_64.zip
           find artifacts/nrl-pulse-windows-msix -name "*.msix" -exec cp {} nrl-pulse-windows.msix \;
-          cp artifacts/nrl-pulse-linux/nrl-pulse                    nrl-pulse-linux
-          cp artifacts/nrl-pulse-linux-sig/nrl-pulse.sig            nrl-pulse-linux.sig
-          cp artifacts/nrl-pulse-mac-arm/nrl-pulse-mac-arm.dmg              nrl-pulse-mac-arm.dmg
-          cp artifacts/nrl-pulse-mac-x64/nrl-pulse-mac-x64.dmg              nrl-pulse-mac-x64.dmg
-          cp artifacts/nrl-pulse-mac-arm-updater/nrl-pulse-mac-arm.app.tar.gz     nrl-pulse-mac-arm.app.tar.gz     2>/dev/null || true
-          cp artifacts/nrl-pulse-mac-x64-updater/nrl-pulse-mac-x64.app.tar.gz     nrl-pulse-mac-x64.app.tar.gz     2>/dev/null || true
-          cp artifacts/nrl-pulse-mac-arm-sig/nrl-pulse-mac-arm.app.tar.gz.sig     nrl-pulse-mac-arm.sig            2>/dev/null || true
-          cp artifacts/nrl-pulse-mac-x64-sig/nrl-pulse-mac-x64.app.tar.gz.sig     nrl-pulse-mac-x64.sig            2>/dev/null || true
-          cp artifacts/nrl-pulse-gpui-windows/nrl-pulse-gpui-windows-x86_64.exe   nrl-pulse-gpui-windows-x86_64.exe
-          cp artifacts/nrl-pulse-gpui-windows/nrl-pulse-gpui-windows-x86_64.zip   nrl-pulse-gpui-windows-x86_64.zip
-          cp artifacts/nrl-pulse-gpui-linux/nrl-pulse-gpui-linux-x86_64.tar.gz    nrl-pulse-gpui-linux-x86_64.tar.gz
-          cp artifacts/nrl-pulse-gpui-mac/nrl-pulse-gpui-macos-arm64.dmg          nrl-pulse-gpui-macos-arm64.dmg
-          cp artifacts/nrl-pulse-gpui-mac/nrl-pulse-gpui-macos-x86_64.dmg         nrl-pulse-gpui-macos-x86_64.dmg
+          cp artifacts/nrl-pulse-linux/nrl-pulse-linux-x86_64          nrl-pulse-linux-x86_64
+          cp artifacts/nrl-pulse-linux/nrl-pulse-linux-x86_64.tar.gz   nrl-pulse-linux-x86_64.tar.gz
+          cp artifacts/nrl-pulse-mac/nrl-pulse-macos-arm64.dmg         nrl-pulse-macos-arm64.dmg
+          cp artifacts/nrl-pulse-mac/nrl-pulse-macos-x86_64.dmg        nrl-pulse-macos-x86_64.dmg
 
-      - name: Generate latest.json
+      - name: Generate latest.json (native auto-updater)
         run: |
-          VERSION=${{ steps.version.outputs.version }}
+          VERSION="${{ steps.version.outputs.version }}"
           DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
           BASE="https://github.com/hicaoc/nrl-pulse/releases/download/${VERSION}"
-          WIN_SIG=$(cat nrl-pulse-windows-setup.exe.sig)
-          LIN_SIG=$(cat nrl-pulse-linux.sig)
-          MAC_ARM_SIG=$(cat nrl-pulse-mac-arm.sig 2>/dev/null || echo "")
-          MAC_X64_SIG=$(cat nrl-pulse-mac-x64.sig 2>/dev/null || echo "")
+          WIN_SHA=$(sha256sum nrl-pulse-windows-x86_64.exe | awk '{print $1}')
+          LIN_SHA=$(sha256sum nrl-pulse-linux-x86_64 | awk '{print $1}')
+          MAC_ARM_SHA=$(sha256sum nrl-pulse-macos-arm64.dmg | awk '{print $1}')
+          MAC_X64_SHA=$(sha256sum nrl-pulse-macos-x86_64.dmg | awk '{print $1}')
 
-          # Windows signature is mandatory for auto-updater
-          if [ -z "$WIN_SIG" ]; then echo "ERROR: Windows signature is empty"; exit 1; fi
-
-          # Sanity check: Windows signature should reference the correct version
-          SIG_COMMENT=$(echo "$WIN_SIG" | base64 -d 2>/dev/null | grep -o "NRL Pulse_[^_]*_x64-setup.exe" || true)
-          echo "Windows installer reference in signature: $SIG_COMMENT"
-          if [ -n "$SIG_COMMENT" ] && [[ "$SIG_COMMENT" != *"${VERSION#v}"* ]]; then
-            echo "ERROR: Windows signature references a different version: $SIG_COMMENT"; exit 1
-          fi
-
-          # Warn about missing macOS signatures (common when Apple certs are not configured)
-          [ -z "$MAC_ARM_SIG" ] && echo "WARN: macOS ARM signature missing; omitting darwin-aarch64 from latest.json"
-          [ -z "$MAC_X64_SIG" ] && echo "WARN: macOS x64 signature missing; omitting darwin-x86_64 from latest.json"
-
-          # Build platform JSON dynamically
-          PLATFORMS=''
-          PLATFORMS+="\"windows-x86_64\": { \"url\": \"${BASE}/nrl-pulse-windows-setup.exe\", \"signature\": \"${WIN_SIG}\" }"
-          PLATFORMS+=", \"linux-x86_64\": { \"url\": \"${BASE}/nrl-pulse-linux\", \"signature\": \"${LIN_SIG}\" }"
-          [ -n "$MAC_ARM_SIG" ] && PLATFORMS+=", \"darwin-aarch64\": { \"url\": \"${BASE}/nrl-pulse-mac-arm.app.tar.gz\", \"signature\": \"${MAC_ARM_SIG}\" }"
-          [ -n "$MAC_X64_SIG" ] && PLATFORMS+=", \"darwin-x86_64\": { \"url\": \"${BASE}/nrl-pulse-mac-x64.app.tar.gz\", \"signature\": \"${MAC_X64_SIG}\" }"
-
-          cat > latest.json << EOF
+          cat > latest.json <<EOF
           {
             "version": "${VERSION}",
-            "notes": "See release notes at ${BASE}",
+            "notes": "See release notes at https://github.com/hicaoc/nrl-pulse/releases/tag/${VERSION}",
             "pub_date": "${DATE}",
             "platforms": {
-              ${PLATFORMS}
+              "windows-x86_64": { "url": "${BASE}/nrl-pulse-windows-x86_64.exe", "sha256": "${WIN_SHA}" },
+              "linux-x86_64": { "url": "${BASE}/nrl-pulse-linux-x86_64", "sha256": "${LIN_SHA}" },
+              "darwin-aarch64": { "url": "${BASE}/nrl-pulse-macos-arm64.dmg", "sha256": "${MAC_ARM_SHA}" },
+              "darwin-x86_64": { "url": "${BASE}/nrl-pulse-macos-x86_64.dmg", "sha256": "${MAC_X64_SHA}" }
             }
           }
           EOF
-
-          echo "latest.json content:"
           cat latest.json
 
       - name: Create or update Release
@@ -781,41 +488,19 @@ jobs:
           prerelease: false
           make_latest: true
           files: |
-            nrl-pulse-windows.exe
-            nrl-pulse-windows-setup.exe
+            nrl-pulse-windows-x86_64.exe
+            nrl-pulse-windows-x86_64.zip
             nrl-pulse-windows.msix
-            nrl-pulse-linux
-            nrl-pulse-mac-arm.dmg
-            nrl-pulse-mac-x64.dmg
+            nrl-pulse-linux-x86_64
+            nrl-pulse-linux-x86_64.tar.gz
+            nrl-pulse-macos-arm64.dmg
+            nrl-pulse-macos-x86_64.dmg
             latest.json
-            nrl-pulse-gpui-windows-x86_64.exe
-            nrl-pulse-gpui-windows-x86_64.zip
-            nrl-pulse-gpui-linux-x86_64.tar.gz
-            nrl-pulse-gpui-macos-arm64.dmg
-            nrl-pulse-gpui-macos-x86_64.dmg
 
-      - name: Upload macOS updater artifacts (optional)
-        if: always()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          VERSION=${{ steps.version.outputs.version }}
-          for f in nrl-pulse-mac-arm.app.tar.gz nrl-pulse-mac-arm.sig nrl-pulse-mac-x64.app.tar.gz nrl-pulse-mac-x64.sig; do
-            if [ -f "$f" ]; then
-              echo "Uploading $f"
-              gh release upload "$VERSION" "$f" --clobber || true
-            else
-              echo "Skipping missing $f"
-            fi
-          done
-
-  # 发布到 GitHub Pages，提供不跳转的直链，供微软商店/Partner Center 抓取。
-  # 产物路径: download/<version>/setup.exe
   publish-pages:
-    name: Publish direct-download to GitHub Pages
+    name: Publish docs and direct-download to GitHub Pages
     needs: build-windows
     runs-on: ubuntu-latest
-    # 与 release 相同触发条件；PR 不发布
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     permissions:
       contents: write
@@ -825,28 +510,24 @@ jobs:
       - name: Read version
         id: version
         run: |
-          VERSION=$(node -p "require('./package.json').version")
-          echo "version=${VERSION}" >> $GITHUB_OUTPUT
+          VERSION=$(grep -m1 '^version' rust-desktop/nrl-gpui/Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/download-artifact@v4.3.0
         with:
-          name: nrl-pulse-windows-updater
+          name: nrl-pulse-windows
           path: artifacts
 
       - name: Prepare Pages directory
         run: |
-          VERSION=${{ steps.version.outputs.version }}
-          mkdir -p site/download/${VERSION}
+          VERSION="${{ steps.version.outputs.version }}"
+          mkdir -p "site/download/${VERSION}"
           touch site/.nojekyll
           cp docs/privacy.html site/privacy.html
           cp docs/support.html site/support.html
           cp docs/manual.html site/manual.html
-          find artifacts -name "*-setup.exe" ! -name "*.sig" -exec cp {} site/download/${VERSION}/setup.exe \;
-          if [ ! -f site/download/${VERSION}/setup.exe ]; then
-            echo "ERROR: setup.exe not found in artifact"; exit 1
-          fi
-          echo "Prepared site/download/${VERSION}/setup.exe and site/privacy.html"
-          ls -la site/ site/download/${VERSION}/
+          cp artifacts/nrl-pulse-windows-x86_64.exe "site/download/${VERSION}/nrl-pulse-windows-x86_64.exe"
+          ls -la site/ "site/download/${VERSION}/"
 
       - name: Deploy to GitHub Pages
         uses: peaceiris/actions-gh-pages@v3
@@ -855,15 +536,10 @@ jobs:
           publish_dir: ./site
           keep_files: true
 
-  # 自动提交 MSIX 到 Microsoft Store（Partner Center）。
-  # 需要仓库 secrets: AZURE_AD_TENANT_ID / SELLER_ID /
-  # AZURE_AD_APPLICATION_CLIENT_ID / AZURE_AD_APPLICATION_SECRET
   publish-store:
     name: Publish to Microsoft Store
     needs: build-windows-msix
     runs-on: windows-latest
-    # 暂不随 main 自动发布；Entra secrets 配好前仅手动触发。
-    # 配好后改回与 release 相同的条件即可恢复自动发布。
     if: github.event_name == 'workflow_dispatch'
     steps:
       - uses: actions/download-artifact@v4.3.0
