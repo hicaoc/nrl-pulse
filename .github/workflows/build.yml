@@ -608,6 +608,7 @@ jobs:
         env:
           CMAKE_POLICY_VERSION_MINIMUM: "3.5"
         run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
           cargo test -p nrl-core --lib
           cargo build --release -p nrl-gpui --target aarch64-apple-darwin
           cargo build --release -p nrl-gpui --target x86_64-apple-darwin
